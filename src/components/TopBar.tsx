@@ -1,0 +1,136 @@
+import React from 'react';
+import { Moon, Sun, Ticket, ChevronDown } from 'lucide-react';
+import { LightingMode, MatchInfo } from '../types/stadium';
+
+interface TopBarProps {
+  matches: MatchInfo[];
+  activeMatch: MatchInfo;
+  onSelectMatch: (match: MatchInfo) => void;
+  lightingMode: LightingMode;
+  onToggleLighting: () => void;
+  cartCount: number;
+  onOpenCart: () => void;
+  onResetOverview: () => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  matches,
+  activeMatch,
+  onSelectMatch,
+  lightingMode,
+  onToggleLighting,
+  cartCount,
+  onOpenCart,
+  onResetOverview,
+}) => {
+  const isDay = lightingMode === 'day';
+
+  return (
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-4 px-5 py-4 sm:px-7 sm:py-5">
+      {/* Left Brand + Venue */}
+      <div className="pointer-events-auto flex flex-wrap items-center gap-3">
+        <button
+          onClick={onResetOverview}
+          className={`flex items-center gap-2.5 rounded-full border px-3.5 py-1.5 backdrop-blur-md transition ${
+            isDay
+              ? 'border-slate-900/15 bg-slate-900/75 text-white hover:bg-slate-900/90'
+              : 'border-white/15 bg-black/55 text-white hover:border-white/30 hover:bg-black/75'
+          }`}
+        >
+          <span className="inline-flex h-5 w-5 items-center justify-center rounded-md bg-amber-400 text-[11px] font-extrabold text-slate-950">
+            U
+          </span>
+          <span className="font-mono-tech text-xs font-bold tracking-wider uppercase">
+            UNISEATS
+          </span>
+          <span className="h-3 w-px bg-white/20" />
+          <span className="text-xs font-semibold tracking-wide text-slate-200">
+            NARENDRA MODI STADIUM
+          </span>
+          <span className="hidden text-[11px] text-slate-400 sm:inline">Tickets</span>
+        </button>
+
+        {/* Match Switcher */}
+        <div className="relative">
+          <select
+            aria-label="Select match fixture"
+            value={activeMatch.id}
+            onChange={(e) => {
+              const found = matches.find((m) => m.id === e.target.value);
+              if (found) onSelectMatch(found);
+            }}
+            className={`appearance-none rounded-full border py-1.5 pr-8 pl-3.5 text-xs font-medium backdrop-blur-md transition focus:outline-none ${
+              isDay
+                ? 'border-slate-900/15 bg-slate-900/75 text-white hover:bg-slate-900/90'
+                : 'border-white/15 bg-black/55 text-slate-200 hover:border-white/30'
+            }`}
+          >
+            {matches.map((m) => (
+              <option key={m.id} value={m.id} className="bg-slate-900 text-white">
+                {m.homeShort} vs {m.awayShort} · {m.format}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+        </div>
+      </div>
+
+      {/* Right Match Meta + Controls */}
+      <div className="pointer-events-auto flex items-center gap-2.5">
+        <div
+          className={`hidden flex-col items-end rounded-xl border px-3.5 py-2 text-right backdrop-blur-md md:flex ${
+            isDay
+              ? 'border-slate-900/15 bg-slate-900/75 text-white'
+              : 'border-white/10 bg-black/50 text-white'
+          }`}
+        >
+          <div className="flex items-center gap-2 text-xs font-bold tracking-wide">
+            <span
+              className="inline-block h-2.5 w-1 rounded-full"
+              style={{ backgroundColor: activeMatch.homeColor }}
+            />
+            <span>{activeMatch.homeTeam}</span>
+            <span className="text-slate-400 font-normal">v</span>
+            <span>{activeMatch.awayTeam}</span>
+            <span
+              className="inline-block h-2.5 w-1 rounded-full"
+              style={{ backgroundColor: activeMatch.awayColor }}
+            />
+          </div>
+          <span className="mt-0.5 text-[11px] text-slate-300">
+            {activeMatch.dateLabel}
+          </span>
+        </div>
+
+        {/* Day / Night Lighting Toggle */}
+        <button
+          onClick={onToggleLighting}
+          title={isDay ? 'Switch to Night Match Lights' : 'Switch to Afternoon Sun'}
+          className={`flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold backdrop-blur-md transition ${
+            isDay
+              ? 'border-slate-900/15 bg-slate-900/75 text-amber-300 hover:bg-slate-900/90'
+              : 'border-white/15 bg-black/55 text-slate-200 hover:border-white/30 hover:text-white'
+          }`}
+        >
+          {isDay ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          <span className="hidden sm:inline">{isDay ? 'Day' : 'Night'}</span>
+        </button>
+
+        {/* Cart Button */}
+        <button
+          onClick={onOpenCart}
+          className={`relative flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-bold backdrop-blur-md transition ${
+            cartCount > 0
+              ? 'border-amber-400/60 bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20 hover:bg-amber-300'
+              : isDay
+                ? 'border-slate-900/15 bg-slate-900/75 text-white hover:bg-slate-900/90'
+                : 'border-white/15 bg-black/55 text-white hover:border-white/30'
+          }`}
+        >
+          <Ticket className="h-3.5 w-3.5" />
+          <span>{cartCount > 0 ? `${cartCount} Ticket${cartCount > 1 ? 's' : ''}` : 'Passes'}</span>
+        </button>
+      </div>
+    </header>
+  );
+};
