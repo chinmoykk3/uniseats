@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BottomBar } from './components/BottomBar';
 import { CheckoutDrawer } from './components/CheckoutDrawer';
 import { SectionPinsOverlay } from './components/SectionPinsOverlay';
+import { StadiumRadarPanel } from './components/StadiumRadarPanel';
 import { StadiumSelectorModal } from './components/StadiumSelectorModal';
 import { TopBar } from './components/TopBar';
 import {
@@ -12,6 +13,7 @@ import {
 import { ProjectedPin, StadiumSceneController } from './engine/StadiumSceneController';
 import {
   CameraStage,
+  CameraViewPreset,
   LightingMode,
   MatchInfo,
   SeatRecord,
@@ -38,6 +40,7 @@ export const App: React.FC = () => {
   const [lightingMode, setLightingMode] = useState<LightingMode>('night');
   const [bloomEnabled, setBloomEnabled] = useState(false);
   const [stage, setStage] = useState<CameraStage>('overview');
+  const [viewPreset, setViewPreset] = useState<CameraViewPreset>('aerial');
   const [activeSection, setActiveSection] = useState<SectionConfig | null>(null);
   const [hoveredSection, setHoveredSection] = useState<SectionConfig | null>(null);
   const [hoveredSeat, setHoveredSeat] = useState<SeatRecord | null>(null);
@@ -62,10 +65,20 @@ export const App: React.FC = () => {
 
   const handleBackToOverview = useCallback(() => {
     setStage('overview');
+    setViewPreset('aerial');
     setActiveSection(null);
     setPreviewSeat(null);
     setHoveredSeat(null);
     controllerRef.current?.flyToOverview();
+  }, []);
+
+  const handleSelectViewPreset = useCallback((preset: CameraViewPreset) => {
+    setStage('overview');
+    setViewPreset(preset);
+    setActiveSection(null);
+    setPreviewSeat(null);
+    setHoveredSeat(null);
+    controllerRef.current?.flyToViewPreset(preset);
   }, []);
 
   const handleBackToSection = useCallback(() => {
@@ -153,6 +166,7 @@ export const App: React.FC = () => {
     setStadiumData(nextData);
     setActiveMatch(firstMatch);
     setStage('overview');
+    setViewPreset('aerial');
     setActiveSection(null);
     setHoveredSection(null);
     setHoveredSeat(null);
@@ -239,8 +253,8 @@ export const App: React.FC = () => {
       {/* WebGL 3D Canvas Host */}
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Projected 3D Section Pins (Overview mode) */}
-      {stage === 'overview' && (
+      {/* Projected 3D Section Pins (Aerial Overview mode) */}
+      {stage === 'overview' && viewPreset === 'aerial' && (
         <SectionPinsOverlay
           pins={pins}
           sections={stadiumData.sections}
@@ -267,10 +281,22 @@ export const App: React.FC = () => {
         onResetOverview={handleBackToOverview}
       />
 
+      {/* 2D Interactive Stadium Radar & Stand Comparison Panel */}
+      <StadiumRadarPanel
+        stadium={activeProfile}
+        sections={stadiumData.sections}
+        activeSection={activeSection}
+        hoveredSection={hoveredSection}
+        onSelectSection={handleSelectSection}
+        onHoverSection={setHoveredSection}
+      />
+
       {/* Bottom HUD */}
       <BottomBar
         stadium={activeProfile}
         stage={stage}
+        viewPreset={viewPreset}
+        onSelectViewPreset={handleSelectViewPreset}
         activeSection={activeSection}
         hoveredSection={hoveredSection}
         hoveredSeat={hoveredSeat}

@@ -87,6 +87,16 @@ export function createCricketOutfieldTextures(): {
   ctx.lineWidth = 2;
   ctx.stroke();
 
+  // Subtle painted outfield turf stencil markings (authentic broadcast ground detail)
+  ctx.save();
+  ctx.font = '800 22px "Inter", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.fillText('UNISEATS', cx - size * 0.24, cy);
+  ctx.fillText('UNISEATS', cx + size * 0.24, cy);
+  ctx.restore();
+
   const squareW = size * 0.098;
   const squareH = size * 0.148;
   ctx.fillStyle = '#3b682e';
@@ -330,6 +340,34 @@ export function createSeatGrainBumpTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 3);
+  return tex;
+}
+
+/**
+ * Generates subtle molded ribbing & cushion seam detail for close-up seat realism.
+ */
+export function createSeatDetailTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle vertical ventilated backrest ribbing
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
+  for (let x = 16; x < size; x += 16) {
+    ctx.fillRect(x, 8, 3, size - 16);
+  }
+  // Subtle top handle/number plate indentation
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(10, 10, size - 20, size - 20);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 

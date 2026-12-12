@@ -1,11 +1,19 @@
 import React from 'react';
-import { ArrowLeft, Check, Eye, MapPin, Plus, ShoppingBag, Sparkles } from 'lucide-react';
+import { ArrowLeft, Camera, Check, Eye, MapPin, Plus, ShoppingBag, Sparkles } from 'lucide-react';
 import { formatINR } from '../data/stadiumData';
-import { CameraStage, SeatRecord, SectionConfig, StadiumProfile } from '../types/stadium';
+import {
+  CameraStage,
+  CameraViewPreset,
+  SeatRecord,
+  SectionConfig,
+  StadiumProfile,
+} from '../types/stadium';
 
 interface BottomBarProps {
   stadium: StadiumProfile;
   stage: CameraStage;
+  viewPreset: CameraViewPreset;
+  onSelectViewPreset: (preset: CameraViewPreset) => void;
   activeSection: SectionConfig | null;
   hoveredSection: SectionConfig | null;
   hoveredSeat: SeatRecord | null;
@@ -22,6 +30,8 @@ interface BottomBarProps {
 export const BottomBar: React.FC<BottomBarProps> = ({
   stadium,
   stage,
+  viewPreset,
+  onSelectViewPreset,
   activeSection,
   hoveredSection,
   hoveredSeat,
@@ -92,26 +102,52 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           )}
         </div>
 
-        <div className="pointer-events-auto hidden items-center gap-4 rounded-xl border border-white/10 bg-black/60 px-4 py-2.5 text-[11px] text-slate-300 backdrop-blur-md lg:flex">
-          <span className="flex items-center gap-1.5">
-            <span
-              className="h-2.5 w-2.5 rounded-sm"
-              style={{ backgroundColor: stadium.seatColorActive }}
-            />
-            Available
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />
-            Pavilion VIP
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" />
-            Selected
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-slate-700" />
-            Occupied
-          </span>
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          {/* Realistic Camera View Presets */}
+          <div className="flex items-center gap-1 rounded-full border border-white/15 bg-black/70 p-1 backdrop-blur-md">
+            <Camera className="ml-2 h-3.5 w-3.5 text-amber-400" />
+            {(
+              [
+                ['aerial', 'Aerial'],
+                ['broadcast', 'TV Broadcast'],
+                ['pitchside', 'Pitch Level'],
+              ] as const
+            ).map(([preset, label]) => (
+              <button
+                key={preset}
+                onClick={() => onSelectViewPreset(preset)}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                  viewPreset === preset
+                    ? 'bg-amber-400 text-slate-950'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="hidden items-center gap-4 rounded-xl border border-white/10 bg-black/60 px-4 py-2.5 text-[11px] text-slate-300 backdrop-blur-md lg:flex">
+            <span className="flex items-center gap-1.5">
+              <span
+                className="h-2.5 w-2.5 rounded-sm"
+                style={{ backgroundColor: stadium.seatColorActive }}
+              />
+              Available
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />
+              Pavilion VIP
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" />
+              Selected
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-slate-700" />
+              Occupied
+            </span>
+          </div>
         </div>
       </footer>
     );

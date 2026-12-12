@@ -4,6 +4,8 @@ export type LightingMode = 'night' | 'day';
 
 export type CameraStage = 'overview' | 'section' | 'seat';
 
+export type CameraViewPreset = 'aerial' | 'broadcast' | 'pitchside';
+
 export type RoofStyle =
   | 'led-ring'
   | 'scalloped-petals'

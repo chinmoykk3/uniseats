@@ -12,6 +12,7 @@ import {
   createCricketOutfieldTextures,
   createLedRibbonTexture,
   createScoreboardTexture,
+  createSeatDetailTexture,
   createSeatGrainBumpTexture,
   createSectionSeatMapTexture,
   createSkyscraperFacadeTexture,
@@ -676,8 +677,16 @@ function addVomitoryTunnels(
 function addCricketPlayersOnPitch(root: THREE.Group, match: MatchInfo, s: number) {
   const bodyGeom = new THREE.CylinderGeometry(0.2, 0.24, 1.18, 6);
   const headGeom = new THREE.SphereGeometry(0.15, 6, 5);
+  const batGeom = new THREE.BoxGeometry(0.1, 0.82, 0.04);
+  const padGeom = new THREE.BoxGeometry(0.12, 0.48, 0.14);
 
-  const makePlayer = (x: number, z: number, jerseyColor: string, rotY: number) => {
+  const makePlayer = (
+    x: number,
+    z: number,
+    jerseyColor: string,
+    rotY: number,
+    isBatter = false,
+  ) => {
     const g = new THREE.Group();
     const body = new THREE.Mesh(
       bodyGeom,
@@ -688,18 +697,38 @@ function addCricketPlayersOnPitch(root: THREE.Group, match: MatchInfo, s: number
 
     const head = new THREE.Mesh(
       headGeom,
-      new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({
+        color: isBatter ? jerseyColor : '#e2e8f0',
+        roughness: 0.4,
+      }),
     );
     head.position.y = 1.42;
     g.add(head);
+
+    if (isBatter) {
+      const bat = new THREE.Mesh(
+        batGeom,
+        new THREE.MeshStandardMaterial({ color: '#e7c68a', roughness: 0.5 }),
+      );
+      bat.position.set(0.22, 0.45, 0.16);
+      bat.rotation.x = 0.22;
+      g.add(bat);
+
+      const padMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.45 });
+      for (const px of [-0.1, 0.1]) {
+        const pad = new THREE.Mesh(padGeom, padMat);
+        pad.position.set(px, 0.24, 0.08);
+        g.add(pad);
+      }
+    }
 
     g.position.set(x, 0.02, z);
     g.rotation.y = rotY;
     root.add(g);
   };
 
-  makePlayer(0.4, 8.8, match.homeColor, Math.PI);
-  makePlayer(-0.6, -8.8, match.homeColor, 0);
+  makePlayer(0.4, 8.8, match.homeColor, Math.PI, true);
+  makePlayer(-0.6, -8.8, match.homeColor, 0, true);
   makePlayer(0.0, -12.6, '#f8fafc', 0);
   makePlayer(-13.5, 9.5, '#f8fafc', Math.PI / 2);
 
@@ -720,6 +749,113 @@ function addCricketPlayersOnPitch(root: THREE.Group, match: MatchInfo, s: number
   for (const [fx, fz] of fieldPositions) {
     makePlayer(fx, fz, match.awayColor, Math.atan2(-fx, -fz));
   }
+}
+
+/**
+ * Adds real-world stadium campus details: illuminated entrance gate pylons,
+ * landscaped plaza trees, broadcast TV camera towers, and a parked super-sopper roller.
+ */
+function addRealWorldCampusAndBroadcastProps(
+  root: THREE.Group,
+  profile: StadiumProfile,
+  outerBaseR: number,
+  s: number,
+  ox: number,
+  oz: number,
+) {
+  // 1. 6 Illuminated Entrance Gate Pylons around outer plaza
+  const pylonGeom = new THREE.BoxGeometry(4.5, 7.5, 2.2);
+  const archLightGeom = new THREE.BoxGeometry(3.4, 0.55, 2.4);
+  const pylonMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.55 });
+  const archLightMat = new THREE.MeshBasicMaterial({ color: profile.accentColor });
+
+  const pylons = new THREE.InstancedMesh(pylonGeom, pylonMat, 6);
+  const archLights = new THREE.InstancedMesh(archLightGeom, archLightMat, 6);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < 6; i++) {
+    const theta = (i / 6) * Math.PI * 2 + Math.PI / 6;
+    const [gx, , gz] = polarToOval(outerBaseR + 14 * s, theta, 0, ox, oz);
+    const rotY = Math.atan2(-gx, -gz);
+    dummy.position.set(gx, 3.75, gz);
+    dummy.rotation.set(0, rotY, 0);
+    dummy.updateMatrix();
+    pylons.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(gx, 6.2, gz);
+    dummy.updateMatrix();
+    archLights.setMatrixAt(i, dummy.matrix);
+  }
+  pylons.instanceMatrix.needsUpdate = true;
+  archLights.instanceMatrix.needsUpdate = true;
+  root.add(pylons);
+  root.add(archLights);
+
+  // 2. 48 Landscaped Trees around the outer concourse campus
+  const treeCount = 48;
+  const trunkGeom = new THREE.CylinderGeometry(0.28, 0.38, 3.2, 5);
+  const canopyGeom = new THREE.ConeGeometry(2.3, 5.2, 6);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#3f2e21', roughness: 0.9 });
+  const leafMat = new THREE.MeshStandardMaterial({
+    color: profile.environment === 'coastal' ? '#1e4d2b' : '#163d24',
+    roughness: 0.85,
+  });
+  const trunks = new THREE.InstancedMesh(trunkGeom, trunkMat, treeCount);
+  const leaves = new THREE.InstancedMesh(canopyGeom, leafMat, treeCount);
+
+  for (let i = 0; i < treeCount; i++) {
+    const theta = (i / treeCount) * Math.PI * 2 + 0.05;
+    const rad = outerBaseR + (19 + (i % 3) * 4) * s;
+    const [tx, , tz] = polarToOval(rad, theta, 0, ox, oz);
+    const scale = 0.85 + (i % 4) * 0.14;
+    dummy.position.set(tx, 1.6 * scale, tz);
+    dummy.rotation.set(0, i * 0.6, 0);
+    dummy.scale.set(scale, scale, scale);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(tx, 4.8 * scale, tz);
+    dummy.updateMatrix();
+    leaves.setMatrixAt(i, dummy.matrix);
+  }
+  trunks.instanceMatrix.needsUpdate = true;
+  leaves.instanceMatrix.needsUpdate = true;
+  root.add(trunks);
+  root.add(leaves);
+
+  // 3. Broadcast TV Camera Towers beside North & Pavilion Sightscreens
+  const camTowerMat = new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.7, roughness: 0.3 });
+  for (const dir of [-1, 1]) {
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(1.8, 6.2, 1.8), camTowerMat);
+    tower.position.set(11 * s * dir, 3.1, dir * 81.5 * s * oz);
+    root.add(tower);
+
+    const camLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.35, 1.1, 8),
+      new THREE.MeshStandardMaterial({ color: '#f8fafc', metalness: 0.8, roughness: 0.2 }),
+    );
+    camLens.rotation.x = Math.PI / 2;
+    camLens.position.set(11 * s * dir, 6.5, dir * 80.5 * s * oz);
+    root.add(camLens);
+  }
+
+  // 4. Parked Super-Sopper Roller near boundary wall
+  const rollerGroup = new THREE.Group();
+  const rollerBody = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 1.3, 1.8),
+    new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.4, metalness: 0.3 }),
+  );
+  rollerBody.position.y = 1.05;
+  rollerGroup.add(rollerBody);
+  const drum = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.65, 0.65, 2.0, 10),
+    new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.5, metalness: 0.6 }),
+  );
+  drum.rotation.x = Math.PI / 2;
+  drum.position.set(1.2, 0.65, 0);
+  rollerGroup.add(drum);
+  rollerGroup.position.set(32 * s, 0.05, -70 * s * oz);
+  rollerGroup.rotation.y = 0.4;
+  root.add(rollerGroup);
 }
 
 function addCitySkyline(
@@ -982,6 +1118,7 @@ export function buildIndianStadium(
   volumetricBeams.push(pitchHaze);
 
   addCricketPlayersOnPitch(root, match, s);
+  addRealWorldCampusAndBroadcastProps(root, profile, outerBaseR, s, ox, oz);
 
   const stumpMat = new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.35 });
   const zingBailMat = new THREE.MeshBasicMaterial({ color: '#fb7185' });
@@ -1752,7 +1889,9 @@ export function buildIndianStadium(
   // 7. HYBRID LOD: Reusable 3D Sculpted Bucket Seats & Spectators (ONLY active + neighbor sections = max ~3,800 seats!)
   const seatGeom = createSculptedBucketSeatGeometry();
   const seatGrainBump = createSeatGrainBumpTexture();
+  const seatDetailTex = createSeatDetailTexture();
   const seatMat = new THREE.MeshStandardMaterial({
+    map: seatDetailTex,
     color: '#ffffff',
     roughness: 0.34,
     metalness: 0.14,

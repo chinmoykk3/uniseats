@@ -7,6 +7,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { polarToOval } from '../data/stadiumData';
 import {
   CameraStage,
+  CameraViewPreset,
   LightingMode,
   MatchInfo,
   SeatRecord,
@@ -500,6 +501,52 @@ export class StadiumSceneController {
     this.lastCamSignature = '';
     this.updateSectionLOD(null);
     this.refreshOverviewHoverHighlight();
+    this.applyOverviewConstraints();
+    this.startCameraTransition(this.getOverviewPos(), OVERVIEW_TARGET, 950);
+  }
+
+  public flyToViewPreset(preset: CameraViewPreset) {
+    this.stage = 'overview';
+    this.activeSection = null;
+    this.previewSeatIndex = null;
+    this.hoveredSeatIndex = null;
+    this.lastCamSignature = '';
+    this.updateSectionLOD(null);
+    this.refreshOverviewHoverHighlight();
+
+    const s = Math.max(0.84, this.profile.bowlScale);
+    if (preset === 'broadcast') {
+      this.controls.enablePan = true;
+      this.controls.enableZoom = true;
+      this.controls.minDistance = 20;
+      this.controls.maxDistance = 320;
+      this.controls.minPolarAngle = 0.15;
+      this.controls.maxPolarAngle = Math.PI * 0.49;
+      this.callbacks.onPinsUpdate([]);
+      this.startCameraTransition(
+        new THREE.Vector3(0, 34 * s, 102 * s),
+        new THREE.Vector3(0, 2, -16),
+        950,
+      );
+      return;
+    }
+
+    if (preset === 'pitchside') {
+      this.controls.enablePan = true;
+      this.controls.enableZoom = true;
+      this.controls.minDistance = 12;
+      this.controls.maxDistance = 280;
+      this.controls.minPolarAngle = 0.15;
+      this.controls.maxPolarAngle = Math.PI * 0.54;
+      this.callbacks.onPinsUpdate([]);
+      this.startCameraTransition(
+        new THREE.Vector3(24 * s, 3.0, 68 * s),
+        new THREE.Vector3(0, 18 * s, -68 * s),
+        950,
+      );
+      return;
+    }
+
     this.applyOverviewConstraints();
     this.startCameraTransition(this.getOverviewPos(), OVERVIEW_TARGET, 950);
   }
