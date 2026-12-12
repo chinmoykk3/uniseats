@@ -1,9 +1,10 @@
 import React from 'react';
 import { ArrowLeft, Check, Eye, MapPin, Plus, ShoppingBag, Sparkles } from 'lucide-react';
 import { formatINR } from '../data/stadiumData';
-import { CameraStage, SeatRecord, SectionConfig } from '../types/stadium';
+import { CameraStage, SeatRecord, SectionConfig, StadiumProfile } from '../types/stadium';
 
 interface BottomBarProps {
+  stadium: StadiumProfile;
   stage: CameraStage;
   activeSection: SectionConfig | null;
   hoveredSection: SectionConfig | null;
@@ -19,6 +20,7 @@ interface BottomBarProps {
 }
 
 export const BottomBar: React.FC<BottomBarProps> = ({
+  stadium,
   stage,
   activeSection,
   hoveredSection,
@@ -32,18 +34,22 @@ export const BottomBar: React.FC<BottomBarProps> = ({
   onToggleSeatInCart,
   onOpenCart,
 }) => {
-  const quickStands = [
-    sections.find((s) => s.id === 'upper-g'), // Motera North Upper 207
-    sections.find((s) => s.id === 'lower-c'), // Sunil Gavaskar Lower 103
-    sections.find((s) => s.id === 'pavilion-west'), // VIP-1
-  ].filter((s): s is SectionConfig => Boolean(s));
+  // Pick up to 3 standout stands dynamically for any Indian stadium
+  const letterStand = sections.find((s) => Boolean(s.lettering));
+  const straightLower = sections.find(
+    (s) => s.tier === 'Lower' && s.sightline === 'Straight Down the Pitch',
+  );
+  const vipStand = sections.find((s) => s.tier === 'Pavilion');
 
-  // Overview HUD
+  const quickStands = [letterStand, straightLower, vipStand].filter(
+    (s, idx, arr): s is SectionConfig =>
+      Boolean(s) && arr.findIndex((x) => x?.id === s?.id) === idx,
+  );
+
   if (stage === 'overview') {
     const inspectTarget = hoveredSection;
     return (
       <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col gap-3 px-5 pb-5 sm:flex-row sm:items-end sm:justify-between sm:px-7 sm:pb-6">
-        {/* Left: Hover Info or Quick Jumps */}
         <div className="pointer-events-auto flex flex-col gap-2">
           {inspectTarget ? (
             <div className="rounded-xl border border-white/15 bg-black/75 px-4 py-3 backdrop-blur-md">
@@ -68,7 +74,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full border border-white/10 bg-black/60 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur-md">
-                Click any stand or pin to zoom · Drag to orbit
+                {stadium.capacity.toLocaleString('en-IN')} cap · Click any stand or pin to zoom
               </span>
               {quickStands.map((sec) => (
                 <button
@@ -86,10 +92,12 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           )}
         </div>
 
-        {/* Right: Legend */}
         <div className="pointer-events-auto hidden items-center gap-4 rounded-xl border border-white/10 bg-black/60 px-4 py-2.5 text-[11px] text-slate-300 backdrop-blur-md lg:flex">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-teal-400" />
+            <span
+              className="h-2.5 w-2.5 rounded-sm"
+              style={{ backgroundColor: stadium.seatColorActive }}
+            />
             Available
           </span>
           <span className="flex items-center gap-1.5">
@@ -109,7 +117,6 @@ export const BottomBar: React.FC<BottomBarProps> = ({
     );
   }
 
-  // Section Seat-Picker HUD
   if (stage === 'section' && activeSection) {
     return (
       <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col gap-3 px-5 pb-5 sm:flex-row sm:items-end sm:justify-between sm:px-7 sm:pb-6">
@@ -148,7 +155,6 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           </div>
         </div>
 
-        {/* Right: Hovered seat preview or prompt */}
         <div className="pointer-events-auto flex items-center gap-3">
           {hoveredSeat ? (
             <div className="flex items-center gap-3 rounded-xl border border-amber-400/40 bg-black/80 px-4 py-2.5 backdrop-blur-md">
@@ -166,7 +172,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
             </div>
           ) : (
             <div className="rounded-full border border-white/15 bg-black/65 px-4 py-2 text-xs text-slate-200 backdrop-blur-md">
-              Click any glowing seat to preview pitch sightline
+              Click any lit seat to preview pitch sightline
             </div>
           )}
 
@@ -184,7 +190,6 @@ export const BottomBar: React.FC<BottomBarProps> = ({
     );
   }
 
-  // First-Person Seat Sightline HUD
   if (stage === 'seat' && activeSection && previewSeat) {
     const isInCart = selectedSeatIds.has(previewSeat.globalIndex);
     return (
@@ -227,7 +232,6 @@ export const BottomBar: React.FC<BottomBarProps> = ({
           </div>
         </div>
 
-        {/* Right: Buy This Seat CTA */}
         <div className="pointer-events-auto flex flex-wrap items-center gap-3">
           <div className="hidden rounded-xl border border-white/10 bg-black/65 px-3.5 py-2 text-[11px] text-slate-300 backdrop-blur-md sm:block">
             View from Row {previewSeat.rowLabel}, Seat {previewSeat.seatNumber} · Drag to look around

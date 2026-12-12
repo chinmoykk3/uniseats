@@ -2,8 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BottomBar } from './components/BottomBar';
 import { CheckoutDrawer } from './components/CheckoutDrawer';
 import { SectionPinsOverlay } from './components/SectionPinsOverlay';
+import { StadiumSelectorModal } from './components/StadiumSelectorModal';
 import { TopBar } from './components/TopBar';
-import { generateStadiumData, MATCHES } from './data/stadiumData';
+import {
+  GeneratedStadiumData,
+  generateStadiumData,
+  INDIAN_STADIUMS,
+} from './data/stadiumData';
 import { ProjectedPin, StadiumSceneController } from './engine/StadiumSceneController';
 import {
   CameraStage,
@@ -12,19 +17,24 @@ import {
   SeatRecord,
   SectionConfig,
   SelectedSeatInfo,
+  StadiumProfile,
 } from './types/stadium';
 
 export const App: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef<StadiumSceneController | null>(null);
 
-  const stadiumData = useMemo(() => generateStadiumData(), []);
+  const [activeProfile, setActiveProfile] = useState<StadiumProfile>(INDIAN_STADIUMS[0]);
+  const [stadiumData, setStadiumData] = useState<GeneratedStadiumData>(() =>
+    generateStadiumData(INDIAN_STADIUMS[0]),
+  );
+  const initialDataRef = useRef(stadiumData);
   const sectionMap = useMemo(
     () => new Map(stadiumData.sections.map((s) => [s.id, s])),
     [stadiumData.sections],
   );
 
-  const [activeMatch, setActiveMatch] = useState<MatchInfo>(MATCHES[0]);
+  const [activeMatch, setActiveMatch] = useState<MatchInfo>(INDIAN_STADIUMS[0].matches[0]);
   const [lightingMode, setLightingMode] = useState<LightingMode>('night');
   const [stage, setStage] = useState<CameraStage>('overview');
   const [activeSection, setActiveSection] = useState<SectionConfig | null>(null);
@@ -34,6 +44,11 @@ export const App: React.FC = () => {
   const [selectedSeatIds, setSelectedSeatIds] = useState<Set<number>>(new Set());
   const [pins, setPins] = useState<ProjectedPin[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [isStadiumModalOpen, setIsStadiumModalOpen] = useState(false);
+
+  // Refs for latest callback targets inside Three.js controller
+  const sectionMapRef = useRef(sectionMap);
+  sectionMapRef.current = sectionMap;
 
   const handleSelectSection = useCallback((section: SectionConfig) => {
     setStage('section');
@@ -63,16 +78,13 @@ export const App: React.FC = () => {
     controllerRef.current?.flyToSection(activeSection);
   }, [activeSection, handleBackToOverview]);
 
-  const handleSeatClick = useCallback(
-    (seat: SeatRecord) => {
-      const sec = sectionMap.get(seat.sectionId) ?? null;
-      if (sec) setActiveSection(sec);
-      setStage('seat');
-      setPreviewSeat(seat);
-      controllerRef.current?.flyToSeat(seat);
-    },
-    [sectionMap],
-  );
+  const handleSeatClick = useCallback((seat: SeatRecord) => {
+    const sec = sectionMapRef.current.get(seat.sectionId) ?? null;
+    if (sec) setActiveSection(sec);
+    setStage('seat');
+    setPreviewSeat(seat);
+    controllerRef.current?.flyToSeat(seat);
+  }, []);
 
   const handleToggleSeatInCart = useCallback((seat: SeatRecord) => {
     setSelectedSeatIds((prev) => {
@@ -102,7 +114,7 @@ export const App: React.FC = () => {
         const seat = stadiumData.seats[idx];
         if (seat && seat.status === 'available') {
           seat.status = 'occupied';
-          const sec = sectionMap.get(seat.sectionId);
+          const sec = sectionMapRef.current.get(seat.sectionId);
           if (sec && sec.availableCount > 0) sec.availableCount -= 1;
         }
       }
@@ -110,7 +122,7 @@ export const App: React.FC = () => {
       controllerRef.current?.setSelectedSeats(cleared);
       return cleared;
     });
-  }, [sectionMap, stadiumData.seats]);
+  }, [stadiumData.seats]);
 
   const handleToggleLighting = useCallback(() => {
     setLightingMode((prev) => {
@@ -125,17 +137,40 @@ export const App: React.FC = () => {
     controllerRef.current?.updateMatch(match);
   }, []);
 
+  const handleSelectStadium = useCallback((nextProfile: StadiumProfile) => {
+    const nextData = generateStadiumData(nextProfile);
+    const firstMatch = nextProfile.matches[0];
+    setActiveProfile(nextProfile);
+    setStadiumData(nextData);
+    setActiveMatch(firstMatch);
+    setStage('overview');
+    setActiveSection(null);
+    setHoveredSection(null);
+    setHoveredSeat(null);
+    setPreviewSeat(null);
+    setSelectedSeatIds(new Set());
+    controllerRef.current?.loadStadium(
+      nextProfile,
+      nextData.sections,
+      nextData.seats,
+      nextData.sectionSeatRanges,
+      firstMatch,
+    );
+  }, []);
+
   // Initialize Three.js Scene Controller once
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
+    const initialData = initialDataRef.current;
     const controller = new StadiumSceneController(
       el,
-      stadiumData.sections,
-      stadiumData.seats,
-      stadiumData.sectionSeatRanges,
-      MATCHES[0],
+      initialData.profile,
+      initialData.sections,
+      initialData.seats,
+      initialData.sectionSeatRanges,
+      initialData.profile.matches[0],
       {
         onSectionHover: (sec) => setHoveredSection(sec),
         onSectionSelect: (sec) => handleSelectSection(sec),
@@ -150,13 +185,15 @@ export const App: React.FC = () => {
       controller.dispose();
       controllerRef.current = null;
     };
-  }, [handleSeatClick, handleSelectSection, stadiumData]);
+  }, [handleSeatClick, handleSelectSection]);
 
-  // Escape key navigation back through camera stages
+  // Escape key navigation
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (isCartOpen) {
+      if (isStadiumModalOpen) {
+        setIsStadiumModalOpen(false);
+      } else if (isCartOpen) {
         setIsCartOpen(false);
       } else if (stage === 'seat') {
         handleBackToSection();
@@ -166,7 +203,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleBackToOverview, handleBackToSection, isCartOpen, stage]);
+  }, [handleBackToOverview, handleBackToSection, isCartOpen, isStadiumModalOpen, stage]);
 
   const selectedSeatsList: SelectedSeatInfo[] = useMemo(() => {
     const list: SelectedSeatInfo[] = [];
@@ -206,7 +243,10 @@ export const App: React.FC = () => {
 
       {/* Top HUD */}
       <TopBar
-        matches={MATCHES}
+        stadium={activeProfile}
+        stadiumCount={INDIAN_STADIUMS.length}
+        onOpenStadiumSelector={() => setIsStadiumModalOpen(true)}
+        matches={activeProfile.matches}
         activeMatch={activeMatch}
         onSelectMatch={handleSelectMatch}
         lightingMode={lightingMode}
@@ -218,6 +258,7 @@ export const App: React.FC = () => {
 
       {/* Bottom HUD */}
       <BottomBar
+        stadium={activeProfile}
         stage={stage}
         activeSection={activeSection}
         hoveredSection={hoveredSection}
@@ -240,6 +281,15 @@ export const App: React.FC = () => {
         selectedSeats={selectedSeatsList}
         onRemoveSeat={handleRemoveSeat}
         onConfirmBooking={handleConfirmBooking}
+      />
+
+      {/* All 24 Indian Stadiums Selector Modal */}
+      <StadiumSelectorModal
+        isOpen={isStadiumModalOpen}
+        onClose={() => setIsStadiumModalOpen(false)}
+        stadiums={INDIAN_STADIUMS}
+        activeStadiumId={activeProfile.id}
+        onSelectStadium={handleSelectStadium}
       />
     </div>
   );

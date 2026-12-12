@@ -1,172 +1,14 @@
-import { MatchInfo, SeatRecord, SectionConfig, SightlineType, TierType } from '../types/stadium';
+import {
+  SeatRecord,
+  SectionConfig,
+  StadiumProfile,
+  TierType,
+} from '../types/stadium';
+import { INDIAN_STADIUMS } from './indianStadiums';
 import { isLetterPixel } from './pixelFont';
 
-export const OVAL_SCALE_X = 0.94;
-export const OVAL_SCALE_Z = 1.04;
+export { INDIAN_STADIUMS };
 
-export const MATCHES: MatchInfo[] = [
-  {
-    id: 'ind-aus-2027',
-    title: 'Border-Gavaskar ODI Series · 3rd ODI',
-    homeTeam: 'India',
-    homeShort: 'IND',
-    homeColor: '#2563eb',
-    awayTeam: 'Australia',
-    awayShort: 'AUS',
-    awayColor: '#eab308',
-    venue: 'Narendra Modi Stadium',
-    city: 'Ahmedabad',
-    dateLabel: 'Saturday 13 March 2027 · 19:00 IST · Day-Night',
-    format: 'ODI · 50 Overs',
-    ledBannerText:
-      'NARENDRA MODI STADIUM • AHMEDABAD • INDIA v AUSTRALIA • 132,000 CAPACITY • WORLD’S LARGEST CRICKET STADIUM • ',
-  },
-  {
-    id: 'gt-mi-ipl',
-    title: 'T20 Premier League · Qualifier 1',
-    homeTeam: 'Gujarat Titans',
-    homeShort: 'GT',
-    homeColor: '#0ea5e9',
-    awayTeam: 'Mumbai Indians',
-    awayShort: 'MI',
-    awayColor: '#3b82f6',
-    venue: 'Narendra Modi Stadium',
-    city: 'Ahmedabad',
-    dateLabel: 'Friday 21 May 2027 · 19:30 IST · Night Match',
-    format: 'T20 · 20 Overs',
-    ledBannerText:
-      'UNISEATS LIVE • NARENDRA MODI STADIUM • GUJARAT TITANS v MUMBAI INDIANS • MOTERA NIGHTS • ',
-  },
-];
-
-interface StandMeta {
-  code: string;
-  standName: string;
-  blockLabel: string;
-  sightline: SightlineType;
-  lowerPrice: number;
-  upperPrice: number;
-  gateNumber: number;
-  upperLettering?: string;
-}
-
-// 12 radial sectors (30° each) around the circular/oval bowl.
-// Angle 0 = +Z (South / Main Pavilion End), Angle PI = -Z (North / Reliance End)
-const STAND_SECTORS: StandMeta[] = [
-  {
-    code: 'A',
-    standName: 'Pavilion End · South West',
-    blockLabel: 'Block A',
-    sightline: 'Straight Down the Pitch',
-    lowerPrice: 4500,
-    upperPrice: 2200,
-    gateNumber: 1,
-  },
-  {
-    code: 'B',
-    standName: 'Adani Pavilion Stand',
-    blockLabel: 'Block B',
-    sightline: 'Mid-Wicket / Cover',
-    lowerPrice: 3800,
-    upperPrice: 1900,
-    gateNumber: 1,
-  },
-  {
-    code: 'C',
-    standName: 'Sunil Gavaskar Stand',
-    blockLabel: 'Block C',
-    sightline: 'Square of the Wicket',
-    lowerPrice: 3200,
-    upperPrice: 1600,
-    gateNumber: 2,
-  },
-  {
-    code: 'D',
-    standName: 'West Square Stand',
-    blockLabel: 'Block D',
-    sightline: 'Square of the Wicket',
-    lowerPrice: 3000,
-    upperPrice: 1500,
-    gateNumber: 2,
-    upperLettering: 'INDIA',
-  },
-  {
-    code: 'E',
-    standName: 'Kapil Dev Stand',
-    blockLabel: 'Block E',
-    sightline: 'Fine Leg / Third Man',
-    lowerPrice: 2800,
-    upperPrice: 1400,
-    gateNumber: 3,
-  },
-  {
-    code: 'F',
-    standName: 'North West Bay',
-    blockLabel: 'Block F',
-    sightline: 'Straight Down the Pitch',
-    lowerPrice: 3500,
-    upperPrice: 1700,
-    gateNumber: 3,
-  },
-  {
-    code: 'G',
-    standName: 'Reliance End · North',
-    blockLabel: 'Block G',
-    sightline: 'Straight Down the Pitch',
-    lowerPrice: 3600,
-    upperPrice: 1800,
-    gateNumber: 4,
-    upperLettering: 'MOTERA',
-  },
-  {
-    code: 'H',
-    standName: 'Sachin Tendulkar Stand',
-    blockLabel: 'Block H',
-    sightline: 'Fine Leg / Third Man',
-    lowerPrice: 3200,
-    upperPrice: 1600,
-    gateNumber: 4,
-  },
-  {
-    code: 'J',
-    standName: 'East Square Stand',
-    blockLabel: 'Block J',
-    sightline: 'Square of the Wicket',
-    lowerPrice: 3000,
-    upperPrice: 1500,
-    gateNumber: 5,
-    upperLettering: 'GUJARAT',
-  },
-  {
-    code: 'K',
-    standName: 'Virender Sehwag Stand',
-    blockLabel: 'Block K',
-    sightline: 'Square of the Wicket',
-    lowerPrice: 3200,
-    upperPrice: 1600,
-    gateNumber: 5,
-  },
-  {
-    code: 'L',
-    standName: 'South East Premium',
-    blockLabel: 'Block L',
-    sightline: 'Mid-Wicket / Cover',
-    lowerPrice: 4000,
-    upperPrice: 2000,
-    gateNumber: 6,
-  },
-  {
-    code: 'M',
-    standName: 'Pavilion End · South East',
-    blockLabel: 'Block M',
-    sightline: 'Straight Down the Pitch',
-    lowerPrice: 4500,
-    upperPrice: 2200,
-    gateNumber: 6,
-  },
-];
-
-// Deterministic pseudo-random helper so seat occupancy stays realistic & stable
 function seededRandom(seed: number): number {
   const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
   return x - Math.floor(x);
@@ -176,9 +18,11 @@ export function polarToOval(
   radius: number,
   angle: number,
   y: number,
+  ovalScaleX = 0.94,
+  ovalScaleZ = 1.04,
 ): [number, number, number] {
-  const x = Math.sin(angle) * radius * OVAL_SCALE_X;
-  const z = Math.cos(angle) * radius * OVAL_SCALE_Z;
+  const x = Math.sin(angle) * radius * ovalScaleX;
+  const z = Math.cos(angle) * radius * ovalScaleZ;
   return [x, y, z];
 }
 
@@ -191,18 +35,23 @@ function getRowLabel(rowIndex: number, tier: TierType): string {
 }
 
 export interface GeneratedStadiumData {
+  profile: StadiumProfile;
   sections: SectionConfig[];
   seats: SeatRecord[];
   sectionSeatRanges: Map<string, { start: number; count: number }>;
 }
 
-export function generateStadiumData(): GeneratedStadiumData {
+export function generateStadiumData(
+  profile: StadiumProfile = INDIAN_STADIUMS[0],
+): GeneratedStadiumData {
   const sections: SectionConfig[] = [];
   const seats: SeatRecord[] = [];
   const sectionSeatRanges = new Map<string, { start: number; count: number }>();
 
-  const sectorSpan = (Math.PI * 2) / STAND_SECTORS.length;
-  const aisleGap = 0.035; // radians gap between radial blocks
+  const s = profile.bowlScale;
+  const sectors = profile.stands;
+  const sectorSpan = (Math.PI * 2) / sectors.length;
+  const aisleGap = 0.034;
 
   const buildSection = (
     cfg: Omit<SectionConfig, 'availableCount' | 'totalCount'>,
@@ -217,15 +66,16 @@ export function generateStadiumData(): GeneratedStadiumData {
       const radius = cfg.innerRadius + rowT * (cfg.outerRadius - cfg.innerRadius);
       const y = cfg.baseElevation + rowT * (cfg.topElevation - cfg.baseElevation);
 
-      // Price scales slightly higher in mid-to-front rows with clear sightlines
-      const rowPriceMultiplier = cfg.tier === 'Lower' && r < 4 ? 0.9 : 1 + (1 - rowT) * 0.15;
-      const rowPrice = Math.round((cfg.basePriceINR * rowPriceMultiplier) / 50) * 50;
+      const rowPriceMultiplier =
+        cfg.tier === 'Lower' && r < 4 ? 0.9 : 1 + (1 - rowT) * 0.15;
+      const rowPrice =
+        Math.round((cfg.basePriceINR * rowPriceMultiplier) / 50) * 50;
 
       let sightlineNote: string | undefined;
       if (cfg.tier === 'Lower' && r < 4) {
         sightlineNote = 'Front row — boundary railing in lower peripheral view';
-      } else if (cfg.tier === 'Lower' && r >= 12) {
-        sightlineNote = 'Elevated lower tier — clear over perimeter boards';
+      } else if (cfg.tier === 'Lower' && r >= Math.floor(cfg.rows * 0.65)) {
+        sightlineNote = 'Elevated lower tier — clear view over perimeter boards';
       } else if (cfg.tier === 'Pavilion') {
         sightlineNote = 'Includes climate-controlled lounge & hospitality access';
       }
@@ -233,23 +83,36 @@ export function generateStadiumData(): GeneratedStadiumData {
       for (let c = 0; c < cfg.cols; c++) {
         const colT = cfg.cols > 1 ? c / (cfg.cols - 1) : 0.5;
         const angle = cfg.startAngle + colT * (cfg.endAngle - cfg.startAngle);
-        const [x, posY, z] = polarToOval(radius, angle, y);
+        const [x, posY, z] = polarToOval(
+          radius,
+          angle,
+          y,
+          profile.ovalScaleX,
+          profile.ovalScaleZ,
+        );
 
-        // Seat faces toward the central pitch (0, y, 0)
         const rotationY = Math.atan2(-x, -z);
-
-        // Eye-level camera target when previewing this seat
         const eyePos: [number, number, number] = [x, posY + 1.25, z];
         const lookAt: [number, number, number] = [0, 1.0, 0];
 
-        const seed = startIdx + r * 97 + c * 31 + cfg.gateNumber * 17;
-        // Cluster booked seats slightly in realistic groups of friends/families
+        const seed =
+          startIdx +
+          r * 97 +
+          c * 31 +
+          cfg.gateNumber * 17 +
+          profile.capacity;
         const cluster = Math.sin(c * 0.45 + r * 0.7 + cfg.gateNumber) * 0.16;
         const isOccupied = seededRandom(seed) < occupancyBias + cluster;
 
         if (!isOccupied) availableCount++;
 
-        const isLetterAccent = isLetterPixel(cfg.lettering, r, c, cfg.rows, cfg.cols);
+        const isLetterAccent = isLetterPixel(
+          cfg.lettering,
+          r,
+          c,
+          cfg.rows,
+          cfg.cols,
+        );
 
         seats.push({
           globalIndex: seats.length,
@@ -278,7 +141,14 @@ export function generateStadiumData(): GeneratedStadiumData {
   };
 
   // 1. Lower Tier Sections (101 - 112)
-  STAND_SECTORS.forEach((sector, i) => {
+  const lowerInnerR = 87 * s;
+  const lowerOuterR = (profile.hasUpperTier ? 114 : 124) * s;
+  const lowerBaseY = 3.2;
+  const lowerTopY = (profile.hasUpperTier ? 19.6 : 25.0) * s;
+  const lowerRows = profile.hasUpperTier ? 18 : 22;
+  const lowerCols = Math.round(42 * s);
+
+  sectors.forEach((sector, i) => {
     const center = i * sectorSpan;
     const startAngle = center - sectorSpan / 2 + aisleGap;
     const endAngle = center + sectorSpan / 2 - aisleGap;
@@ -295,99 +165,116 @@ export function generateStadiumData(): GeneratedStadiumData {
         sightline: sector.sightline,
         startAngle,
         endAngle,
-        innerRadius: 87,
-        outerRadius: 114,
-        baseElevation: 3.4,
-        topElevation: 19.6,
-        rows: 18,
-        cols: 42,
+        innerRadius: lowerInnerR,
+        outerRadius: lowerOuterR,
+        baseElevation: lowerBaseY,
+        topElevation: lowerTopY,
+        rows: lowerRows,
+        cols: lowerCols,
         basePriceINR: sector.lowerPrice,
         gateNumber: sector.gateNumber,
+        lettering: !profile.hasUpperTier ? sector.upperLettering : undefined,
       },
-      0.66, // ~34% seats available
+      0.64,
     );
   });
 
-  // 2. Upper Tier Sections (201 - 212)
-  STAND_SECTORS.forEach((sector, i) => {
-    const center = i * sectorSpan;
-    const startAngle = center - sectorSpan / 2 + aisleGap;
-    const endAngle = center + sectorSpan / 2 - aisleGap;
-    const code = String(201 + i);
+  // 2. Upper Tier Sections (201 - 212) when stadium has a second tier
+  if (profile.hasUpperTier) {
+    const upperInnerR = 118 * s;
+    const upperOuterR = 150 * s;
+    const upperBaseY = 24.8 * s;
+    const upperTopY = 47.2 * s;
+    const upperRows = 22;
+    const upperCols = Math.round(52 * s);
 
-    buildSection(
+    sectors.forEach((sector, i) => {
+      const center = i * sectorSpan;
+      const startAngle = center - sectorSpan / 2 + aisleGap;
+      const endAngle = center + sectorSpan / 2 - aisleGap;
+      const code = String(201 + i);
+
+      buildSection(
+        {
+          id: `upper-${sector.code.toLowerCase()}`,
+          code,
+          name: `${sector.standName} · Upper`,
+          standName: sector.standName,
+          tier: 'Upper',
+          blockLabel: `${sector.blockLabel} · Upper Tier`,
+          sightline: sector.sightline,
+          startAngle,
+          endAngle,
+          innerRadius: upperInnerR,
+          outerRadius: upperOuterR,
+          baseElevation: upperBaseY,
+          topElevation: upperTopY,
+          rows: upperRows,
+          cols: upperCols,
+          basePriceINR: sector.upperPrice,
+          gateNumber: sector.gateNumber,
+          lettering: sector.upperLettering,
+        },
+        0.56,
+      );
+    });
+  }
+
+  // 3. Main Pavilion Corporate VIP Boxes (VIP-1, VIP-2) on South Pavilion End
+  if (profile.hasPavilionTier) {
+    const pavInnerR = (profile.hasUpperTier ? 122 : 106) * s;
+    const pavOuterR = (profile.hasUpperTier ? 138 : 122) * s;
+    const pavBaseY = (profile.hasUpperTier ? 50.0 : 28.0) * s;
+    const pavTopY = (profile.hasUpperTier ? 55.0 : 34.0) * s;
+
+    const pavilionBoxes = [
       {
-        id: `upper-${sector.code.toLowerCase()}`,
-        code,
-        name: `${sector.standName} · Upper`,
-        standName: sector.standName,
-        tier: 'Upper',
-        blockLabel: `${sector.blockLabel} · Upper Tier`,
-        sightline: sector.sightline,
-        startAngle,
-        endAngle,
-        innerRadius: 118,
-        outerRadius: 150,
-        baseElevation: 24.8,
-        topElevation: 47.2,
-        rows: 22,
-        cols: 52,
-        basePriceINR: sector.upperPrice,
-        gateNumber: sector.gateNumber,
-        lettering: sector.upperLettering,
+        id: 'pavilion-west',
+        code: 'VIP-1',
+        name: 'Main Pavilion · Corporate Box West',
+        standName: profile.hasUpperTier ? 'Main Pavilion (3rd Tier)' : 'Heritage Pavilion Box',
+        startAngle: 0.04,
+        endAngle: sectorSpan - aisleGap,
+        gateNumber: 1,
       },
-      0.58, // ~42% seats available
-    );
-  });
-
-  // 3. Main Pavilion Corporate VIP Boxes (301 - 302) on South End
-  const pavilionBoxes = [
-    {
-      id: 'pavilion-west',
-      code: 'VIP-1',
-      name: 'Main Pavilion · Corporate Box West',
-      standName: 'Main Pavilion (3rd Tier)',
-      startAngle: 0.04,
-      endAngle: sectorSpan - aisleGap,
-      gateNumber: 1,
-    },
-    {
-      id: 'pavilion-east',
-      code: 'VIP-2',
-      name: 'Main Pavilion · Corporate Box East',
-      standName: 'Main Pavilion (3rd Tier)',
-      startAngle: -sectorSpan + aisleGap,
-      endAngle: -0.04,
-      gateNumber: 6,
-    },
-  ];
-
-  pavilionBoxes.forEach((box) => {
-    buildSection(
       {
-        id: box.id,
-        code: box.code,
-        name: box.name,
-        standName: box.standName,
-        tier: 'Pavilion',
-        blockLabel: 'Corporate Hospitality Suite',
-        sightline: 'Executive Pavilion View',
-        startAngle: box.startAngle,
-        endAngle: box.endAngle,
-        innerRadius: 122,
-        outerRadius: 138,
-        baseElevation: 50.0,
-        topElevation: 55.0,
-        rows: 5,
-        cols: 28,
-        basePriceINR: 12500,
-        gateNumber: box.gateNumber,
+        id: 'pavilion-east',
+        code: 'VIP-2',
+        name: 'Main Pavilion · Corporate Box East',
+        standName: profile.hasUpperTier ? 'Main Pavilion (3rd Tier)' : 'Heritage Pavilion Box',
+        startAngle: -sectorSpan + aisleGap,
+        endAngle: -0.04,
+        gateNumber: 6,
       },
-      0.5,
-    );
-  });
+    ];
 
-  return { sections, seats, sectionSeatRanges };
+    pavilionBoxes.forEach((box) => {
+      buildSection(
+        {
+          id: box.id,
+          code: box.code,
+          name: box.name,
+          standName: box.standName,
+          tier: 'Pavilion',
+          blockLabel: 'Corporate Hospitality Suite',
+          sightline: 'Executive Pavilion View',
+          startAngle: box.startAngle,
+          endAngle: box.endAngle,
+          innerRadius: pavInnerR,
+          outerRadius: pavOuterR,
+          baseElevation: pavBaseY,
+          topElevation: pavTopY,
+          rows: 5,
+          cols: Math.round(28 * s),
+          basePriceINR: Math.round((sectors[0].lowerPrice * 2.8) / 500) * 500,
+          gateNumber: box.gateNumber,
+        },
+        0.48,
+      );
+    });
+  }
+
+  return { profile, sections, seats, sectionSeatRanges };
 }
 
 export function formatINR(amount: number): string {

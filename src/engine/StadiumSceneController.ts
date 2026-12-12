@@ -11,18 +11,17 @@ import {
   MatchInfo,
   SeatRecord,
   SectionConfig,
+  StadiumProfile,
 } from '../types/stadium';
 import {
+  buildIndianStadium,
   BuiltStadium,
-  buildNarendraModiStadium,
-  COLOR_AVAILABLE_ACTIVE,
-  COLOR_AVAILABLE_OVERVIEW,
   COLOR_HOVERED,
-  COLOR_LETTER_ACCENT,
   COLOR_OCCUPIED,
   COLOR_OCCUPIED_DIM,
   COLOR_SELECTED,
   COLOR_VIP_AVAILABLE,
+  disposeBuiltStadium,
 } from './StadiumBuilder';
 import { createLedRibbonTexture } from './textures';
 
@@ -41,7 +40,6 @@ export interface ControllerCallbacks {
   onPinsUpdate: (pins: ProjectedPin[]) => void;
 }
 
-const OVERVIEW_POS = new THREE.Vector3(165, 136, 195);
 const OVERVIEW_TARGET = new THREE.Vector3(0, 10, 0);
 
 export class StadiumSceneController {
@@ -54,6 +52,7 @@ export class StadiumSceneController {
   private controls: OrbitControls;
   private built: BuiltStadium;
 
+  private profile: StadiumProfile;
   private seats: SeatRecord[];
   private sectionMap: Map<string, SectionConfig>;
   private sectionSeatRanges: Map<string, { start: number; count: number }>;
@@ -67,16 +66,14 @@ export class StadiumSceneController {
   private previewSeatIndex: number | null = null;
   private lightingMode: LightingMode = 'night';
 
-  // Camera transition animation state
   private isTransitioning = false;
   private transStartTime = 0;
-  private transDuration = 1050; // ms
+  private transDuration = 1050;
   private startCamPos = new THREE.Vector3();
   private endCamPos = new THREE.Vector3();
   private startTarget = new THREE.Vector3();
   private endTarget = new THREE.Vector3();
 
-  // Pointer & raycasting
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2(-99, -99);
   private pointerDownPos = { x: 0, y: 0 };
@@ -88,6 +85,7 @@ export class StadiumSceneController {
 
   constructor(
     container: HTMLElement,
+    profile: StadiumProfile,
     sections: SectionConfig[],
     seats: SeatRecord[],
     sectionSeatRanges: Map<string, { start: number; count: number }>,
@@ -95,12 +93,12 @@ export class StadiumSceneController {
     callbacks: ControllerCallbacks,
   ) {
     this.container = container;
+    this.profile = profile;
     this.seats = seats;
     this.sectionSeatRanges = sectionSeatRanges;
     this.sectionMap = new Map(sections.map((s) => [s.id, s]));
     this.callbacks = callbacks;
 
-    // Scene & Fog
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#05070b');
     this.scene.fog = new THREE.FogExp2('#05070b', 0.00145);
@@ -109,7 +107,7 @@ export class StadiumSceneController {
     const height = container.clientHeight || window.innerHeight;
 
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.5, 1600);
-    this.camera.position.copy(OVERVIEW_POS);
+    this.camera.position.copy(this.getOverviewPos());
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -121,42 +119,82 @@ export class StadiumSceneController {
     this.renderer.toneMappingExposure = 1.08;
     container.appendChild(this.renderer.domElement);
 
-    // Post-processing with subtle bloom for stadium floodlights & city lights
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.45, 0.55, 0.82);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 
-    // OrbitControls
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.065;
     this.controls.target.copy(OVERVIEW_TARGET);
     this.applyOverviewConstraints();
 
-    // Build Narendra Modi Stadium 3D Scene
-    this.built = buildNarendraModiStadium(sections, seats, match);
+    this.built = buildIndianStadium(profile, sections, seats, match);
     this.scene.add(this.built.root);
-
-    // Compute anchor points for floating 3D section pins
-    this.sectionPinAnchors = sections.map((sec) => {
-      const midAngle = (sec.startAngle + sec.endAngle) / 2;
-      const midR = (sec.innerRadius + sec.outerRadius) / 2;
-      const midY = sec.topElevation + 2.8;
-      const [x, y, z] = polarToOval(midR, midAngle, midY);
-      return { section: sec, worldPos: new THREE.Vector3(x, y, z) };
-    });
+    this.computePinAnchors(sections);
 
     this.bindEvents();
     this.startLoop();
   }
 
+  private getOverviewPos(): THREE.Vector3 {
+    const s = Math.max(0.84, this.profile.bowlScale);
+    return new THREE.Vector3(165 * s, 136 * s, 195 * s);
+  }
+
+  private computePinAnchors(sections: SectionConfig[]) {
+    this.sectionPinAnchors = sections.map((sec) => {
+      const midAngle = (sec.startAngle + sec.endAngle) / 2;
+      const midR = (sec.innerRadius + sec.outerRadius) / 2;
+      const midY = sec.topElevation + 2.8;
+      const [x, y, z] = polarToOval(
+        midR,
+        midAngle,
+        midY,
+        this.profile.ovalScaleX,
+        this.profile.ovalScaleZ,
+      );
+      return { section: sec, worldPos: new THREE.Vector3(x, y, z) };
+    });
+  }
+
+  public loadStadium(
+    profile: StadiumProfile,
+    sections: SectionConfig[],
+    seats: SeatRecord[],
+    sectionSeatRanges: Map<string, { start: number; count: number }>,
+    match: MatchInfo,
+  ) {
+    this.scene.remove(this.built.root);
+    disposeBuiltStadium(this.built);
+
+    this.profile = profile;
+    this.seats = seats;
+    this.sectionSeatRanges = sectionSeatRanges;
+    this.sectionMap = new Map(sections.map((s) => [s.id, s]));
+    this.stage = 'overview';
+    this.activeSection = null;
+    this.hoveredSectionId = null;
+    this.hoveredSeatIndex = null;
+    this.previewSeatIndex = null;
+    this.selectedSeatIndices.clear();
+
+    this.built = buildIndianStadium(profile, sections, seats, match);
+    this.scene.add(this.built.root);
+    this.computePinAnchors(sections);
+
+    this.setLightingMode(this.lightingMode);
+    this.applyOverviewConstraints();
+    this.startCameraTransition(this.getOverviewPos(), OVERVIEW_TARGET, 850);
+  }
+
   private applyOverviewConstraints() {
     this.controls.enablePan = true;
     this.controls.enableZoom = true;
-    this.controls.minDistance = 80;
-    this.controls.maxDistance = 370;
+    this.controls.minDistance = 75;
+    this.controls.maxDistance = 390;
     this.controls.minPolarAngle = 0.15;
     this.controls.maxPolarAngle = Math.PI * 0.46;
   }
@@ -196,6 +234,7 @@ export class StadiumSceneController {
     dom.removeEventListener('pointerdown', this.handlePointerDown);
     dom.removeEventListener('pointerup', this.handlePointerUp);
     dom.removeEventListener('pointerleave', this.handlePointerLeave);
+    disposeBuiltStadium(this.built);
     this.controls.dispose();
     this.renderer.dispose();
     if (dom.parentElement === this.container) {
@@ -228,7 +267,7 @@ export class StadiumSceneController {
   private handlePointerUp = (e: PointerEvent) => {
     const dx = e.clientX - this.pointerDownPos.x;
     const dy = e.clientY - this.pointerDownPos.y;
-    if (Math.hypot(dx, dy) > 6) return; // Ignore drag/orbit gestures
+    if (Math.hypot(dx, dy) > 6) return;
 
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -251,8 +290,6 @@ export class StadiumSceneController {
         const idx = hits[0].instanceId;
         const seat = this.seats[idx];
         if (!seat) return;
-
-        // If user clicked a seat inside another section while in section view, allow switching
         if (seat.status === 'available' || this.selectedSeatIndices.has(idx)) {
           this.callbacks.onSeatClick(seat);
         }
@@ -293,7 +330,6 @@ export class StadiumSceneController {
       return;
     }
 
-    // Section or Seat view: raycast individual seats
     const hits = this.raycaster.intersectObject(this.built.seatMesh, false);
     let nextSeatIdx: number | null = null;
     if (hits.length > 0 && hits[0].instanceId !== undefined) {
@@ -324,7 +360,7 @@ export class StadiumSceneController {
     this.previewSeatIndex = null;
     this.hoveredSeatIndex = null;
     this.applyOverviewConstraints();
-    this.startCameraTransition(OVERVIEW_POS, OVERVIEW_TARGET, 1100);
+    this.startCameraTransition(this.getOverviewPos(), OVERVIEW_TARGET, 1100);
     this.refreshSeatColors();
   }
 
@@ -335,18 +371,30 @@ export class StadiumSceneController {
     this.hoveredSectionId = null;
     this.applySectionConstraints();
 
+    const s = this.profile.bowlScale;
     const midAngle = (section.startAngle + section.endAngle) / 2;
     const midR = (section.innerRadius + section.outerRadius) / 2;
     const midY = (section.baseElevation + section.topElevation) / 2;
 
-    // Position camera inside the stadium bowl looking straight at the chosen stand
     const camR =
-      section.tier === 'Lower' ? 44 : section.tier === 'Pavilion' ? 58 : 52;
+      (section.tier === 'Lower' ? 42 : section.tier === 'Pavilion' ? 56 : 50) * s;
     const camY =
-      section.tier === 'Lower' ? 21 : section.tier === 'Pavilion' ? 45 : 34;
+      (section.tier === 'Lower' ? 20 : section.tier === 'Pavilion' ? 40 : 32) * s;
 
-    const [cx, cy, cz] = polarToOval(camR, midAngle, camY);
-    const [tx, ty, tz] = polarToOval(midR, midAngle, midY);
+    const [cx, cy, cz] = polarToOval(
+      camR,
+      midAngle,
+      camY,
+      this.profile.ovalScaleX,
+      this.profile.ovalScaleZ,
+    );
+    const [tx, ty, tz] = polarToOval(
+      midR,
+      midAngle,
+      midY,
+      this.profile.ovalScaleX,
+      this.profile.ovalScaleZ,
+    );
 
     this.startCameraTransition(
       new THREE.Vector3(cx, cy, cz),
@@ -365,7 +413,6 @@ export class StadiumSceneController {
     this.applySeatConstraints();
 
     const eyePos = new THREE.Vector3(...seat.position);
-    // OrbitControls needs a tiny offset between camera.position and target
     const pitchTarget = new THREE.Vector3(...seat.lookAt);
     const lookDir = pitchTarget.clone().sub(eyePos).normalize();
     const orbitTarget = eyePos.clone().add(lookDir.multiplyScalar(1.6));
@@ -423,25 +470,24 @@ export class StadiumSceneController {
   }
 
   public updateMatch(match: MatchInfo) {
-    // Update scrolling LED ribbon textures dynamically
     const [perimeterTex, mainTex] = this.built.ledTextures;
     if (perimeterTex) {
       const fresh = createLedRibbonTexture(
-        `UNISEATS • NARENDRA MODI STADIUM • ${match.homeShort} v ${match.awayShort} • `,
+        `UNISEATS • ${this.profile.name.toUpperCase()} • ${match.homeShort} v ${match.awayShort} • `,
         match.homeColor,
       );
       perimeterTex.image = fresh.image;
       perimeterTex.needsUpdate = true;
     }
     if (mainTex) {
-      const freshMain = createLedRibbonTexture(match.ledBannerText, '#f59e0b');
+      const freshMain = createLedRibbonTexture(match.ledBannerText, this.profile.accentColor);
       mainTex.image = freshMain.image;
       mainTex.needsUpdate = true;
     }
   }
 
   public refreshSeatColors() {
-    const { seatMesh } = this.built;
+    const { seatMesh, colors } = this.built;
     const activeSecId = this.activeSection?.id ?? null;
 
     for (let i = 0; i < this.seats.length; i++) {
@@ -464,7 +510,7 @@ export class StadiumSceneController {
         seat.sectionId === this.hoveredSectionId;
 
       if (seat.isLetterAccent && !inActiveSection) {
-        seatMesh.setColorAt(i, COLOR_LETTER_ACCENT);
+        seatMesh.setColorAt(i, colors.letterAccent);
         continue;
       }
 
@@ -476,13 +522,12 @@ export class StadiumSceneController {
         continue;
       }
 
-      // Available seat
       if (inActiveSection || inHoveredSection) {
-        seatMesh.setColorAt(i, COLOR_AVAILABLE_ACTIVE);
+        seatMesh.setColorAt(i, colors.availableActive);
       } else if (seat.sectionCode.startsWith('VIP')) {
         seatMesh.setColorAt(i, COLOR_VIP_AVAILABLE);
       } else {
-        seatMesh.setColorAt(i, COLOR_AVAILABLE_OVERVIEW);
+        seatMesh.setColorAt(i, colors.availableOverview);
       }
     }
 
@@ -503,7 +548,8 @@ export class StadiumSceneController {
 
     const pins: ProjectedPin[] = this.sectionPinAnchors.map(({ section, worldPos }) => {
       vec.copy(worldPos).project(this.camera);
-      const visible = vec.z < 1 && vec.x >= -0.92 && vec.x <= 0.92 && vec.y >= -0.88 && vec.y <= 0.88;
+      const visible =
+        vec.z < 1 && vec.x >= -0.92 && vec.x <= 0.92 && vec.y >= -0.88 && vec.y <= 0.88;
       return {
         sectionId: section.id,
         x: (vec.x * 0.5 + 0.5) * width,
@@ -521,12 +567,10 @@ export class StadiumSceneController {
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
 
-    // Animate scrolling LED ribbon boards
     for (const tex of this.built.ledTextures) {
       tex.offset.x = (tex.offset.x + dt * 0.045) % 1;
     }
 
-    // Smooth cubic ease-in-out camera flight
     if (this.isTransitioning) {
       const elapsed = now - this.transStartTime;
       const t = Math.min(1, elapsed / this.transDuration);

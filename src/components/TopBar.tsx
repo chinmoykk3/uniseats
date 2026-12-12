@@ -1,8 +1,11 @@
 import React from 'react';
-import { Moon, Sun, Ticket, ChevronDown } from 'lucide-react';
-import { LightingMode, MatchInfo } from '../types/stadium';
+import { ChevronDown, Globe2, Moon, Sun, Ticket } from 'lucide-react';
+import { LightingMode, MatchInfo, StadiumProfile } from '../types/stadium';
 
 interface TopBarProps {
+  stadium: StadiumProfile;
+  stadiumCount: number;
+  onOpenStadiumSelector: () => void;
   matches: MatchInfo[];
   activeMatch: MatchInfo;
   onSelectMatch: (match: MatchInfo) => void;
@@ -14,6 +17,9 @@ interface TopBarProps {
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
+  stadium,
+  stadiumCount,
+  onOpenStadiumSelector,
   matches,
   activeMatch,
   onSelectMatch,
@@ -27,11 +33,12 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-4 px-5 py-4 sm:px-7 sm:py-5">
-      {/* Left Brand + Venue */}
-      <div className="pointer-events-auto flex flex-wrap items-center gap-3">
+      {/* Left Brand + Active Stadium Selector */}
+      <div className="pointer-events-auto flex flex-wrap items-center gap-2.5">
         <button
           onClick={onResetOverview}
-          className={`flex items-center gap-2.5 rounded-full border px-3.5 py-1.5 backdrop-blur-md transition ${
+          title="Reset to 3D Stadium Overview"
+          className={`flex items-center gap-2 rounded-full border px-3 py-1.5 backdrop-blur-md transition ${
             isDay
               ? 'border-slate-900/15 bg-slate-900/75 text-white hover:bg-slate-900/90'
               : 'border-white/15 bg-black/55 text-white hover:border-white/30 hover:bg-black/75'
@@ -43,11 +50,28 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="font-mono-tech text-xs font-bold tracking-wider uppercase">
             UNISEATS
           </span>
-          <span className="h-3 w-px bg-white/20" />
-          <span className="text-xs font-semibold tracking-wide text-slate-200">
-            NARENDRA MODI STADIUM
+        </button>
+
+        {/* Stadium Switcher Button */}
+        <button
+          onClick={onOpenStadiumSelector}
+          className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 backdrop-blur-md transition ${
+            isDay
+              ? 'border-slate-900/15 bg-slate-900/75 text-white hover:bg-slate-900/90'
+              : 'border-white/15 bg-black/55 text-white hover:border-amber-400/50 hover:bg-black/80'
+          }`}
+        >
+          <Globe2 className="h-3.5 w-3.5 text-amber-400" />
+          <span className="text-xs font-bold tracking-wide uppercase">
+            {stadium.name}
           </span>
-          <span className="hidden text-[11px] text-slate-400 sm:inline">Tickets</span>
+          <span className="hidden text-[11px] text-slate-300 sm:inline">
+            · {stadium.city}
+          </span>
+          <span className="rounded-full bg-white/10 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold text-amber-300">
+            {stadiumCount}
+          </span>
+          <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
         </button>
 
         {/* Match Switcher */}
@@ -78,7 +102,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       {/* Right Match Meta + Controls */}
       <div className="pointer-events-auto flex items-center gap-2.5">
         <div
-          className={`hidden flex-col items-end rounded-xl border px-3.5 py-2 text-right backdrop-blur-md md:flex ${
+          className={`hidden flex-col items-end rounded-xl border px-3.5 py-2 text-right backdrop-blur-md lg:flex ${
             isDay
               ? 'border-slate-900/15 bg-slate-900/75 text-white'
               : 'border-white/10 bg-black/50 text-white'
@@ -90,7 +114,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               style={{ backgroundColor: activeMatch.homeColor }}
             />
             <span>{activeMatch.homeTeam}</span>
-            <span className="text-slate-400 font-normal">v</span>
+            <span className="font-normal text-slate-400">v</span>
             <span>{activeMatch.awayTeam}</span>
             <span
               className="inline-block h-2.5 w-1 rounded-full"

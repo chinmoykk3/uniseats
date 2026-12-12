@@ -4,6 +4,20 @@ export type LightingMode = 'night' | 'day';
 
 export type CameraStage = 'overview' | 'section' | 'seat';
 
+export type RoofStyle =
+  | 'led-ring'
+  | 'scalloped-petals'
+  | 'cantilever-canopy'
+  | 'cantilever-towers'
+  | 'solar-canopy'
+  | 'open-air-towers'
+  | 'asymmetric-towers'
+  | 'mountain-pavilion';
+
+export type SurroundingEnvironment = 'city' | 'coastal' | 'mountains';
+
+export type IndiaRegion = 'North' | 'West' | 'South' | 'East' | 'Central' | 'North-East';
+
 export type SightlineType =
   | 'Straight Down the Pitch'
   | 'Mid-Wicket / Cover'
@@ -27,6 +41,44 @@ export interface MatchInfo {
   ledBannerText: string;
 }
 
+export interface StadiumStandTemplate {
+  code: string;
+  standName: string;
+  blockLabel: string;
+  sightline: SightlineType;
+  lowerPrice: number;
+  upperPrice: number;
+  gateNumber: number;
+  upperLettering?: string;
+}
+
+export interface StadiumProfile {
+  id: string;
+  name: string;
+  shortName: string;
+  city: string;
+  state: string;
+  region: IndiaRegion;
+  capacity: number;
+  established: number;
+  homeTeams: string[];
+  tagline: string;
+  roofStyle: RoofStyle;
+  environment: SurroundingEnvironment;
+  bowlScale: number;
+  ovalScaleX: number;
+  ovalScaleZ: number;
+  hasUpperTier: boolean;
+  hasPavilionTier: boolean;
+  columnStyle: 'y-columns' | 'angled-fins' | 'heritage-piers';
+  seatColorOverview: string;
+  seatColorActive: string;
+  seatColorLetter: string;
+  accentColor: string;
+  stands: StadiumStandTemplate[];
+  matches: MatchInfo[];
+}
+
 export interface SectionConfig {
   id: string;
   code: string;
@@ -35,8 +87,8 @@ export interface SectionConfig {
   tier: TierType;
   blockLabel: string;
   sightline: SightlineType;
-  startAngle: number; // radians
-  endAngle: number;   // radians
+  startAngle: number;
+  endAngle: number;
   innerRadius: number;
   outerRadius: number;
   baseElevation: number;
@@ -47,7 +99,6 @@ export interface SectionConfig {
   availableCount: number;
   totalCount: number;
   gateNumber: number;
-  /** Optional 2D pixel art mask/letters rendered in seat colors */
   lettering?: string;
 }
 
