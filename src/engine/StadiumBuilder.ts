@@ -24,6 +24,7 @@ export const MAX_ACTIVE_SEATS = 3800;
 
 export interface BuiltStadium {
   root: THREE.Group;
+  proceduralVisualGroup: THREE.Group;
   seatMesh: THREE.InstancedMesh;
   spectatorMesh: THREE.InstancedMesh;
   overviewSectionMeshes: Map<string, THREE.Mesh>;
@@ -2150,8 +2151,28 @@ export function buildIndianStadium(
   const crowdFlashes = new THREE.Points(flashGeom, flashMat);
   root.add(crowdFlashes);
 
+  // Separate procedural environment/bowl meshes from interactive lights/seats/hitboxes
+  // so a baked Cycles .glb can cleanly swap in for procedural visuals.
+  const proceduralVisualGroup = new THREE.Group();
+  const interactiveSet = new Set<THREE.Object3D>([
+    hemiLight,
+    turfBounceLight,
+    sunLight,
+    seatMesh,
+    spectatorMesh,
+    crowdFlashes,
+    ...overviewSectionMeshes.values(),
+  ]);
+  for (const child of [...root.children]) {
+    if (!interactiveSet.has(child)) {
+      proceduralVisualGroup.add(child);
+    }
+  }
+  root.add(proceduralVisualGroup);
+
   return {
     root,
+    proceduralVisualGroup,
     seatMesh,
     spectatorMesh,
     overviewSectionMeshes,

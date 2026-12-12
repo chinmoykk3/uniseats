@@ -10,7 +10,11 @@ import {
   generateStadiumData,
   INDIAN_STADIUMS,
 } from './data/stadiumData';
-import { ProjectedPin, StadiumSceneController } from './engine/StadiumSceneController';
+import {
+  BakedModelStatus,
+  ProjectedPin,
+  StadiumSceneController,
+} from './engine/StadiumSceneController';
 import {
   CameraStage,
   CameraViewPreset,
@@ -49,6 +53,11 @@ export const App: React.FC = () => {
   const [pins, setPins] = useState<ProjectedPin[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isStadiumModalOpen, setIsStadiumModalOpen] = useState(false);
+  const [bakedStatus, setBakedStatus] = useState<BakedModelStatus>({
+    active: false,
+    loading: false,
+    progress: 0,
+  });
 
   // Refs for latest callback targets inside Three.js controller
   const sectionMapRef = useRef(sectionMap);
@@ -200,6 +209,7 @@ export const App: React.FC = () => {
         onSeatHover: (seat) => setHoveredSeat(seat),
         onSeatClick: (seat) => handleSeatClick(seat),
         onPinsUpdate: (nextPins) => setPins(nextPins),
+        onBakedModelStatus: (status) => setBakedStatus(status),
       },
     );
     controllerRef.current = controller;
@@ -276,6 +286,9 @@ export const App: React.FC = () => {
         onToggleLighting={handleToggleLighting}
         bloomEnabled={bloomEnabled}
         onToggleBloom={handleToggleBloom}
+        bakedStatus={bakedStatus}
+        onUploadBakedGlb={(file) => void controllerRef.current?.loadBakedModelFromFile(file)}
+        onClearBakedGlb={() => controllerRef.current?.clearBakedModel(true)}
         cartCount={selectedSeatIds.size}
         onOpenCart={() => setIsCartOpen(true)}
         onResetOverview={handleBackToOverview}

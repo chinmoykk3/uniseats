@@ -15,6 +15,11 @@ import {
   StadiumProfile,
 } from '../types/stadium';
 import {
+  checkModelExists,
+  loadBakedGlbModel,
+  LoadedBakedModel,
+} from './BakedModelLoader';
+import {
   createAtmosphericSkyDome,
   createStadiumEnvTexture,
   SkyDomeHandle,
@@ -39,12 +44,21 @@ export interface ProjectedPin {
   visible: boolean;
 }
 
+export interface BakedModelStatus {
+  active: boolean;
+  loading: boolean;
+  progress: number;
+  label?: string;
+  error?: string;
+}
+
 export interface ControllerCallbacks {
   onSectionHover: (section: SectionConfig | null) => void;
   onSectionSelect: (section: SectionConfig) => void;
   onSeatHover: (seat: SeatRecord | null) => void;
   onSeatClick: (seat: SeatRecord) => void;
   onPinsUpdate: (pins: ProjectedPin[]) => void;
+  onBakedModelStatus?: (status: BakedModelStatus) => void;
 }
 
 const OVERVIEW_TARGET = new THREE.Vector3(0, 12, -10);
@@ -59,6 +73,8 @@ export class StadiumSceneController {
   private bloomEnabled = false;
   private controls: OrbitControls;
   private built: BuiltStadium;
+  private bakedModel: LoadedBakedModel | null = null;
+  private bakedLoadToken = 0;
   private skyDome: SkyDomeHandle;
   private envNightTex: THREE.Texture;
   private envDayTex: THREE.Texture;
@@ -168,6 +184,85 @@ export class StadiumSceneController {
 
     this.bindEvents();
     this.startLoop();
+    void this.tryAutoLoadBakedModel(profile);
+  }
+
+  private async tryAutoLoadBakedModel(profile: StadiumProfile) {
+    const candidateUrl = profile.bakedModelUrl ?? `./models/${profile.id}.glb`;
+    const token = ++this.bakedLoadToken;
+    const exists = await checkModelExists(candidateUrl);
+    if (!exists || token !== this.bakedLoadToken) return;
+    await this.loadBakedModelFromUrl(candidateUrl, `${profile.name} (Baked)`, token);
+  }
+
+  public async loadBakedModelFromFile(file: File) {
+    const objectUrl = URL.createObjectURL(file);
+    const token = ++this.bakedLoadToken;
+    try {
+      await this.loadBakedModelFromUrl(objectUrl, file.name, token);
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  private async loadBakedModelFromUrl(url: string, label: string, token: number) {
+    this.callbacks.onBakedModelStatus?.({
+      active: false,
+      loading: true,
+      progress: 0,
+      label,
+    });
+    try {
+      const loaded = await loadBakedGlbModel(url, (progress) => {
+        if (token === this.bakedLoadToken) {
+          this.callbacks.onBakedModelStatus?.({
+            active: false,
+            loading: true,
+            progress,
+            label,
+          });
+        }
+      });
+
+      if (token !== this.bakedLoadToken) {
+        loaded.dispose();
+        return;
+      }
+
+      this.clearBakedModel(false);
+      this.bakedModel = loaded;
+      this.built.root.add(loaded.group);
+      this.built.proceduralVisualGroup.visible = false;
+      this.refreshOverviewHoverHighlight();
+      this.callbacks.onBakedModelStatus?.({
+        active: true,
+        loading: false,
+        progress: 100,
+        label,
+      });
+    } catch (err) {
+      if (token === this.bakedLoadToken) {
+        this.callbacks.onBakedModelStatus?.({
+          active: false,
+          loading: false,
+          progress: 0,
+          error: err instanceof Error ? err.message : 'Failed to load .glb',
+        });
+      }
+    }
+  }
+
+  public clearBakedModel(notify = true) {
+    if (this.bakedModel) {
+      this.built.root.remove(this.bakedModel.group);
+      this.bakedModel.dispose();
+      this.bakedModel = null;
+    }
+    this.built.proceduralVisualGroup.visible = true;
+    this.refreshOverviewHoverHighlight();
+    if (notify) {
+      this.callbacks.onBakedModelStatus?.({ active: false, loading: false, progress: 0 });
+    }
   }
 
   private getOverviewPos(): THREE.Vector3 {
@@ -225,6 +320,13 @@ export class StadiumSceneController {
     for (const [id, mesh] of overviewSectionMeshes.entries()) {
       mesh.visible = !lodIds.has(id);
     }
+    if (this.bakedModel) {
+      for (const mesh of overviewSectionMeshes.values()) {
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        mat.transparent = true;
+        mat.opacity = 0.0;
+      }
+    }
 
     const dummy = new THREE.Object3D();
     const activeIndices: number[] = [];
@@ -280,6 +382,7 @@ export class StadiumSceneController {
     sectionSeatRanges: Map<string, { start: number; count: number }>,
     match: MatchInfo,
   ) {
+    this.clearBakedModel(true);
     this.scene.remove(this.built.root);
     disposeBuiltStadium(this.built);
 
@@ -305,6 +408,7 @@ export class StadiumSceneController {
     this.renderer.shadowMap.needsUpdate = true;
     this.applyOverviewConstraints();
     this.startCameraTransition(this.getOverviewPos(), OVERVIEW_TARGET, 850);
+    void this.tryAutoLoadBakedModel(profile);
   }
 
   private applyOverviewConstraints() {
@@ -351,6 +455,7 @@ export class StadiumSceneController {
     dom.removeEventListener('pointerdown', this.handlePointerDown);
     dom.removeEventListener('pointerup', this.handlePointerUp);
     dom.removeEventListener('pointerleave', this.handlePointerLeave);
+    this.clearBakedModel(false);
     disposeBuiltStadium(this.built);
     this.skyDome.dispose();
     this.envNightTex.dispose();
@@ -487,9 +592,13 @@ export class StadiumSceneController {
   }
 
   private refreshOverviewHoverHighlight() {
+    const isBaked = this.bakedModel !== null;
     for (const [secId, mesh] of this.built.overviewSectionMeshes.entries()) {
       const mat = mesh.material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = secId === this.hoveredSectionId ? 0.55 : 0.0;
+      const isHovered = secId === this.hoveredSectionId;
+      mat.transparent = isBaked;
+      mat.opacity = isBaked ? (isHovered ? 0.32 : 0.0) : 1.0;
+      mat.emissiveIntensity = isHovered ? 0.55 : 0.0;
     }
   }
 

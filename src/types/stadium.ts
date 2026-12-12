@@ -77,6 +77,7 @@ export interface StadiumProfile {
   seatColorActive: string;
   seatColorLetter: string;
   accentColor: string;
+  bakedModelUrl?: string;
   stands: StadiumStandTemplate[];
   matches: MatchInfo[];
 }

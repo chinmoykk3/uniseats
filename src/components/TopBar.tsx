@@ -1,5 +1,6 @@
-import React from 'react';
-import { ChevronDown, Globe2, Moon, Sparkles, Sun, Ticket } from 'lucide-react';
+import React, { useRef } from 'react';
+import { Box, ChevronDown, Globe2, Loader2, Moon, Sparkles, Sun, Ticket, X } from 'lucide-react';
+import { BakedModelStatus } from '../engine/StadiumSceneController';
 import { LightingMode, MatchInfo, StadiumProfile } from '../types/stadium';
 
 interface TopBarProps {
@@ -13,6 +14,9 @@ interface TopBarProps {
   onToggleLighting: () => void;
   bloomEnabled: boolean;
   onToggleBloom: () => void;
+  bakedStatus: BakedModelStatus;
+  onUploadBakedGlb: (file: File) => void;
+  onClearBakedGlb: () => void;
   cartCount: number;
   onOpenCart: () => void;
   onResetOverview: () => void;
@@ -29,11 +33,15 @@ export const TopBar: React.FC<TopBarProps> = ({
   onToggleLighting,
   bloomEnabled,
   onToggleBloom,
+  bakedStatus,
+  onUploadBakedGlb,
+  onClearBakedGlb,
   cartCount,
   onOpenCart,
   onResetOverview,
 }) => {
   const isDay = lightingMode === 'day';
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-start justify-between gap-4 px-5 py-4 sm:px-7 sm:py-5">
@@ -129,6 +137,51 @@ export const TopBar: React.FC<TopBarProps> = ({
             {activeMatch.dateLabel}
           </span>
         </div>
+
+        {/* Hidden file input for loading local Blender-baked .glb stadium models */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".glb,.gltf"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) onUploadBakedGlb(file);
+            e.target.value = '';
+          }}
+        />
+
+        {bakedStatus.loading ? (
+          <div className="flex items-center gap-1.5 rounded-full border border-teal-400/50 bg-black/70 px-3 py-2 text-xs font-semibold text-teal-300 backdrop-blur-md">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <span>{bakedStatus.progress}%</span>
+          </div>
+        ) : bakedStatus.active ? (
+          <div className="flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-300 backdrop-blur-md">
+            <Box className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Baked 3D</span>
+            <button
+              onClick={onClearBakedGlb}
+              title="Revert to procedural stadium"
+              className="rounded-full p-0.5 hover:bg-white/15"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            title="Load a Blender-baked Draco .glb stadium model"
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold backdrop-blur-md transition ${
+              isDay
+                ? 'border-slate-900/15 bg-slate-900/75 text-slate-200 hover:bg-slate-900/90'
+                : 'border-white/15 bg-black/55 text-slate-200 hover:border-teal-400/50 hover:text-teal-300'
+            }`}
+          >
+            <Box className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">.glb</span>
+          </button>
+        )}
 
         {/* Optional Bloom FX Toggle (off by default for 60 FPS) */}
         <button
