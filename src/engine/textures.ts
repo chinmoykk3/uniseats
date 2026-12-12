@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { isLetterPixel } from '../data/pixelFont';
 import { MatchInfo, SeatRecord, SectionConfig, SurroundingEnvironment } from '../types/stadium';
 
+/**
+ * Generates vivid floodlit broadcast cricket outfield with checkerboard mowing grid,
+ * 5-strip central pitch square, and crisp pitch mats matching aerial stadium photography.
+ */
 export function createCricketOutfieldTextures(): {
   map: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
@@ -24,100 +28,113 @@ export function createCricketOutfieldTextures(): {
   const rcx = roughSize / 2;
   const rcy = roughSize / 2;
 
-  ctx.fillStyle = '#205322';
+  // Bright floodlit emerald-lime grass base
+  ctx.fillStyle = '#4e9f3d';
   ctx.fillRect(0, 0, size, size);
-  rctx.fillStyle = '#cfcfcf';
+  rctx.fillStyle = '#c8c8c8';
   rctx.fillRect(0, 0, roughSize, roughSize);
 
-  const ringCount = 18;
-  for (let i = ringCount; i >= 1; i--) {
-    const r = (i / ringCount) * (size * 0.49);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = i % 2 === 0 ? '#2f6e2b' : '#245a22';
-    ctx.fill();
+  // Crisp checkerboard mowing grid (horizontal + vertical mower passes)
+  const cell = size / 28;
+  const rCell = roughSize / 28;
+  for (let gx = 0; gx < 28; gx++) {
+    for (let gy = 0; gy < 28; gy++) {
+      const even = (gx + gy) % 2 === 0;
+      ctx.fillStyle = even ? '#66b947' : '#52a33a';
+      ctx.fillRect(gx * cell, gy * cell, cell, cell);
 
-    const rr = (i / ringCount) * (roughSize * 0.49);
-    rctx.beginPath();
-    rctx.arc(rcx, rcy, rr, 0, Math.PI * 2);
-    rctx.fillStyle = i % 2 === 0 ? '#8c8c8c' : '#dcdcdc';
-    rctx.fill();
+      rctx.fillStyle = even ? '#8a8a8a' : '#d6d6d6';
+      rctx.fillRect(gx * rCell, gy * rCell, rCell, rCell);
+    }
   }
 
+  // Subtle concentric ring overlay
   ctx.save();
-  ctx.globalAlpha = 0.065;
-  for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 24) {
+  ctx.globalAlpha = 0.08;
+  for (let i = 14; i >= 1; i--) {
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, size * 0.49, angle, angle + Math.PI / 48);
-    ctx.closePath();
-    ctx.fillStyle = '#bef264';
+    ctx.arc(cx, cy, (i / 14) * (size * 0.48), 0, Math.PI * 2);
+    ctx.fillStyle = i % 2 === 0 ? '#a3e635' : '#166534';
     ctx.fill();
   }
   ctx.restore();
 
+  // Organic grass texture grain
   let seed = 1337;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) % 4294967296;
     return seed / 4294967296;
   };
   ctx.save();
-  for (let i = 0; i < 8000; i++) {
+  for (let i = 0; i < 9000; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(180,240,120,0.04)' : 'rgba(8,25,8,0.06)';
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(210,255,150,0.05)' : 'rgba(10,35,10,0.06)';
     ctx.fillRect(x, y, 2, 2);
   }
   ctx.restore();
 
+  // Outer boundary rope & white circle
   const boundaryR = size * 0.435;
   ctx.beginPath();
   ctx.arc(cx, cy, boundaryR, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.lineWidth = 2.6;
   ctx.stroke();
 
+  // 30-yard fielding restriction circle
   const thirtyYardR = size * 0.175;
   const pitchHalfLen = size * 0.06;
   ctx.beginPath();
   ctx.arc(cx, cy - pitchHalfLen, thirtyYardR, Math.PI, 0);
   ctx.arc(cx, cy + pitchHalfLen, thirtyYardR, 0, Math.PI);
   ctx.closePath();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  // Subtle painted outfield turf stencil markings (authentic broadcast ground detail)
-  ctx.save();
-  ctx.font = '800 22px "Inter", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.fillText('UNISEATS', cx - size * 0.24, cy);
-  ctx.fillText('UNISEATS', cx + size * 0.24, cy);
-  ctx.restore();
+  // 4 Painted Sponsor / Series Outfield Mats (matching aerial cricket broadcast photo)
+  const matPositions = [
+    { x: cx - size * 0.24, y: cy - size * 0.08, c1: '#ea580c', c2: '#0f172a' },
+    { x: cx + size * 0.24, y: cy + size * 0.08, c1: '#2563eb', c2: '#0f172a' },
+    { x: cx - size * 0.14, y: cy + size * 0.24, c1: '#0ea5e9', c2: '#ffffff' },
+    { x: cx + size * 0.14, y: cy - size * 0.24, c1: '#f59e0b', c2: '#0f172a' },
+  ];
+  for (const m of matPositions) {
+    ctx.fillStyle = m.c2;
+    ctx.fillRect(m.x - 24, m.y - 12, 48, 24);
+    ctx.fillStyle = m.c1;
+    ctx.fillRect(m.x - 24, m.y - 12, 16, 24);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 8px "Inter", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('UNISEATS', m.x + 8, m.y);
+  }
 
-  const squareW = size * 0.098;
-  const squareH = size * 0.148;
-  ctx.fillStyle = '#3b682e';
+  // Central Pitch Square with 5 visible practice/match clay strips
+  const squareW = size * 0.11;
+  const squareH = size * 0.15;
+  ctx.fillStyle = '#75b855';
   ctx.fillRect(cx - squareW / 2, cy - squareH / 2, squareW, squareH);
 
-  ctx.fillStyle = 'rgba(184, 168, 120, 0.34)';
-  for (const offset of [-0.034, -0.017, 0.017, 0.034]) {
+  for (const offset of [-0.038, -0.019, 0.019, 0.038]) {
+    ctx.fillStyle = 'rgba(218, 200, 152, 0.58)';
     ctx.fillRect(
-      cx + offset * size - size * 0.006,
+      cx + offset * size - size * 0.007,
       cy - squareH * 0.46,
-      size * 0.012,
+      size * 0.014,
       squareH * 0.92,
     );
   }
 
+  // Center Active 22-yard Match Pitch
   const pitchW = size * 0.022;
-  const pitchH = size * 0.138;
+  const pitchH = size * 0.14;
   const grad = ctx.createLinearGradient(cx - pitchW / 2, 0, cx + pitchW / 2, 0);
-  grad.addColorStop(0, '#b59f6d');
-  grad.addColorStop(0.5, '#d7c494');
-  grad.addColorStop(1, '#b19a67');
+  grad.addColorStop(0, '#cbb482');
+  grad.addColorStop(0.5, '#e8d7ad');
+  grad.addColorStop(1, '#c4ac77');
   ctx.fillStyle = grad;
   ctx.fillRect(cx - pitchW / 2, cy - pitchH / 2, pitchW, pitchH);
 
@@ -139,8 +156,8 @@ export function createCricketOutfieldTextures(): {
         cy + dir * pitchH * 0.32,
         pitchW * 0.4,
       );
-      markGrad.addColorStop(0, 'rgba(105, 82, 46, 0.52)');
-      markGrad.addColorStop(1, 'rgba(105, 82, 46, 0)');
+      markGrad.addColorStop(0, 'rgba(115, 92, 56, 0.45)');
+      markGrad.addColorStop(1, 'rgba(115, 92, 56, 0)');
       ctx.fillStyle = markGrad;
       ctx.fillRect(cx - pitchW / 2, cy - pitchH / 2, pitchW, pitchH);
     }
@@ -200,9 +217,9 @@ export function createCricketOutfieldTextures(): {
 }
 
 /**
- * Generates a crisp lightweight CanvasTexture representing a section's entire seat grid
- * (including availability dots, stand lettering like MOTERA/INDIA, and concrete steps)
- * so Overview & distant stands render at 60 FPS with tiny triangle counts.
+ * Generates realistic packed stadium seat-map textures:
+ * - For Narendra Modi Stadium (`Upper`): authentic Royal Blue + Saffron-Orange & Gold Chevron mosaic!
+ * - For Lower Tiers & all other venues: vivid packed crowd dots + team-colored seats + lettering!
  */
 export function createSectionSeatMapTexture(
   section: SectionConfig,
@@ -214,6 +231,7 @@ export function createSectionSeatMapTexture(
     occupied: string;
     letter: string;
   },
+  isMoteraUpperChevron = false,
 ): THREE.CanvasTexture {
   const w = 256;
   const h = 128;
@@ -222,38 +240,60 @@ export function createSectionSeatMapTexture(
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#121926';
+  ctx.fillStyle = isMoteraUpperChevron ? '#172554' : '#121926';
   ctx.fillRect(0, 0, w, h);
 
   const cellW = w / section.cols;
   const cellH = h / section.rows;
 
-  // Subtle horizontal concrete riser lines
-  ctx.fillStyle = '#0c111a';
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
   for (let r = 0; r < section.rows; r++) {
-    ctx.fillRect(0, r * cellH, w, Math.max(1, cellH * 0.22));
+    ctx.fillRect(0, r * cellH, w, Math.max(1, cellH * 0.2));
   }
 
   for (let r = 0; r < section.rows; r++) {
-    const y = r * cellH + cellH * 0.28;
+    const y = r * cellH + cellH * 0.24;
+    const rowNorm = r / Math.max(1, section.rows - 1);
     for (let c = 0; c < section.cols; c++) {
       const seat = seats[startIdx + r * section.cols + c];
       if (!seat) continue;
+
       const isLetter = isLetterPixel(section.lettering, r, c, section.rows, section.cols);
+
       if (isLetter) {
         ctx.fillStyle = colors.letter;
+      } else if (isMoteraUpperChevron) {
+        // Real Motera Upper Tier chevron zigzag pattern: royal blue base + saffron & gold triangles!
+        const colNorm = c / Math.max(1, section.cols - 1);
+        const tri = Math.abs(colNorm - 0.5) * 2.0; // 0 in center, 1 at edges
+        const band = Math.abs(rowNorm - tri);
+        if (seat.status === 'occupied') {
+          ctx.fillStyle = band < 0.18 ? '#f97316' : band < 0.32 ? '#facc15' : '#1e40af';
+        } else {
+          ctx.fillStyle = band < 0.18 ? '#fb923c' : band < 0.32 ? '#fde047' : '#2563eb';
+        }
       } else if (seat.status === 'occupied') {
-        ctx.fillStyle = colors.occupied;
+        // Packed real-world crowd speckle blend
+        const crowdRoll = (r * 13 + c * 7) % 5;
+        ctx.fillStyle =
+          crowdRoll === 0
+            ? '#f8fafc'
+            : crowdRoll === 1
+              ? colors.available
+              : crowdRoll === 2
+                ? '#fbbf24'
+                : '#334155';
       } else if (section.tier === 'Pavilion') {
         ctx.fillStyle = colors.vip;
       } else {
         ctx.fillStyle = colors.available;
       }
+
       ctx.fillRect(
-        c * cellW + cellW * 0.12,
+        c * cellW + cellW * 0.1,
         y,
-        Math.max(1.5, cellW * 0.76),
-        Math.max(1.5, cellH * 0.62),
+        Math.max(1.5, cellW * 0.8),
+        Math.max(1.5, cellH * 0.66),
       );
     }
   }
@@ -343,9 +383,6 @@ export function createSeatGrainBumpTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Generates subtle molded ribbing & cushion seam detail for close-up seat realism.
- */
 export function createSeatDetailTexture(): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement('canvas');
@@ -356,12 +393,10 @@ export function createSeatDetailTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#f8fafc';
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle vertical ventilated backrest ribbing
   ctx.fillStyle = 'rgba(15, 23, 42, 0.08)';
   for (let x = 16; x < size; x += 16) {
     ctx.fillRect(x, 8, 3, size - 16);
   }
-  // Subtle top handle/number plate indentation
   ctx.strokeStyle = 'rgba(15, 23, 42, 0.14)';
   ctx.lineWidth = 3;
   ctx.strokeRect(10, 10, size - 20, size - 20);
@@ -472,7 +507,7 @@ export function createSkyscraperFacadeTexture(): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#0b101b';
+  ctx.fillStyle = '#0c1018';
   ctx.fillRect(0, 0, w, h);
 
   let seed = 9001;
@@ -482,20 +517,20 @@ export function createSkyscraperFacadeTexture(): THREE.CanvasTexture {
   };
 
   const cols = 8;
-  const rows = 20;
+  const rows = 22;
   const cellW = w / cols;
   const cellH = h / rows;
 
   for (let r = 0; r < rows; r++) {
-    const floorLitProb = 0.28 + rand() * 0.45;
+    const floorLitProb = 0.25 + rand() * 0.4;
     for (let c = 0; c < cols; c++) {
       if (rand() < floorLitProb) {
         const tint = rand();
         ctx.fillStyle =
-          tint < 0.65
-            ? 'rgba(255, 224, 160, 0.85)'
-            : tint < 0.9
-              ? 'rgba(186, 230, 253, 0.8)'
+          tint < 0.72
+            ? 'rgba(255, 224, 165, 0.88)'
+            : tint < 0.92
+              ? 'rgba(220, 238, 255, 0.8)'
               : 'rgba(253, 186, 116, 0.85)';
         ctx.fillRect(c * cellW + 2, r * cellH + 2, cellW - 4, cellH - 4);
       }
@@ -519,29 +554,30 @@ export function createSurroundingsTexture(
   const cx = size / 2;
   const cy = size / 2;
 
-  ctx.fillStyle = environment === 'mountains' ? '#05080d' : '#04060a';
+  ctx.fillStyle = environment === 'mountains' ? '#05080d' : '#06070a';
   ctx.fillRect(0, 0, size, size);
 
-  const plazaGrad = ctx.createRadialGradient(cx, cy, size * 0.085, cx, cy, size * 0.23);
-  plazaGrad.addColorStop(0, 'rgba(255, 195, 145, 0.48)');
-  plazaGrad.addColorStop(0.32, 'rgba(251, 168, 110, 0.32)');
-  plazaGrad.addColorStop(0.62, 'rgba(180, 110, 72, 0.14)');
-  plazaGrad.addColorStop(1, 'rgba(4, 6, 10, 0)');
+  // Warm paved stadium campus plaza & street lights around outer apron
+  const plazaGrad = ctx.createRadialGradient(cx, cy, size * 0.08, cx, cy, size * 0.23);
+  plazaGrad.addColorStop(0, 'rgba(255, 215, 175, 0.62)');
+  plazaGrad.addColorStop(0.35, 'rgba(240, 185, 130, 0.36)');
+  plazaGrad.addColorStop(0.66, 'rgba(140, 100, 72, 0.16)');
+  plazaGrad.addColorStop(1, 'rgba(6, 7, 10, 0)');
   ctx.fillStyle = plazaGrad;
   ctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 32; i++) {
-    const a = (i / 32) * Math.PI * 2;
-    const pr = size * 0.108;
-    const px = cx + Math.cos(a) * pr;
-    const py = cy + Math.sin(a) * pr;
-    const pool = ctx.createRadialGradient(px, py, 1, px, py, size * 0.025);
-    pool.addColorStop(0, 'rgba(255, 222, 175, 0.55)');
-    pool.addColorStop(1, 'rgba(255, 180, 120, 0)');
-    ctx.fillStyle = pool;
+  // Circular plaza roundabouts matching aerial photo
+  for (const [rx, ry] of [
+    [cx - size * 0.12, cy + size * 0.08],
+    [cx + size * 0.05, cy + size * 0.135],
+  ]) {
+    ctx.fillStyle = 'rgba(42, 68, 38, 0.9)';
     ctx.beginPath();
-    ctx.arc(px, py, size * 0.025, 0, Math.PI * 2);
+    ctx.arc(rx, ry, size * 0.012, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 224, 170, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
   }
 
   let seed = environment === 'coastal' ? 108 : environment === 'mountains' ? 77 : 42;
@@ -565,23 +601,24 @@ export function createSurroundingsTexture(
     ctx.bezierCurveTo(size * 0.31, size * 0.35, size * 0.36, size * 0.65, size * 0.33, size);
     ctx.stroke();
   } else if (environment === 'city') {
-    ctx.strokeStyle = 'rgba(255, 200, 130, 0.11)';
-    ctx.lineWidth = 1.5;
-    for (let i = 0; i < 28; i++) {
-      const pos = (i / 28) * size;
+    // Glowing golden-amber arterial city roads & intersections
+    ctx.strokeStyle = 'rgba(255, 195, 120, 0.22)';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 32; i++) {
+      const pos = (i / 32) * size;
       ctx.beginPath();
       ctx.moveTo(pos, 0);
-      ctx.lineTo(pos + (rand() - 0.5) * 50, size);
+      ctx.lineTo(pos + (rand() - 0.5) * 60, size);
       ctx.stroke();
 
       ctx.beginPath();
       ctx.moveTo(0, pos);
-      ctx.lineTo(size, pos + (rand() - 0.5) * 50);
+      ctx.lineTo(size, pos + (rand() - 0.5) * 60);
       ctx.stroke();
     }
   }
 
-  const dotCount = environment === 'mountains' ? 1200 : 3500;
+  const dotCount = environment === 'mountains' ? 1200 : 4500;
   for (let i = 0; i < dotCount; i++) {
     const angle = rand() * Math.PI * 2;
     const dist = (0.14 + Math.pow(rand(), 0.72) * 0.36) * size;
@@ -591,16 +628,16 @@ export function createSurroundingsTexture(
     if (environment === 'coastal' && x < size * 0.32) continue;
 
     const edgeFade = Math.max(0, 1 - dist / (size * 0.5));
-    const brightness = (0.25 + rand() * 0.75) * edgeFade;
-    const radius = 0.6 + rand() * 1.4;
+    const brightness = (0.28 + rand() * 0.72) * edgeFade;
+    const radius = 0.6 + rand() * 1.5;
 
     const paletteRoll = rand();
-    if (paletteRoll < 0.65) {
-      ctx.fillStyle = `rgba(255, 210, 145, ${brightness})`;
-    } else if (paletteRoll < 0.9) {
+    if (paletteRoll < 0.7) {
+      ctx.fillStyle = `rgba(255, 208, 140, ${brightness})`;
+    } else if (paletteRoll < 0.92) {
       ctx.fillStyle = `rgba(225, 240, 255, ${brightness * 0.85})`;
     } else {
-      ctx.fillStyle = `rgba(56, 189, 248, ${brightness * 0.7})`;
+      ctx.fillStyle = `rgba(251, 146, 60, ${brightness * 0.75})`;
     }
 
     ctx.beginPath();

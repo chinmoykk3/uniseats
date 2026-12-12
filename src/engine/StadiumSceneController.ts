@@ -47,7 +47,7 @@ export interface ControllerCallbacks {
   onPinsUpdate: (pins: ProjectedPin[]) => void;
 }
 
-const OVERVIEW_TARGET = new THREE.Vector3(0, 10, 0);
+const OVERVIEW_TARGET = new THREE.Vector3(0, 12, -10);
 
 export class StadiumSceneController {
   private container: HTMLElement;
@@ -172,7 +172,7 @@ export class StadiumSceneController {
 
   private getOverviewPos(): THREE.Vector3 {
     const s = Math.max(0.84, this.profile.bowlScale);
-    return new THREE.Vector3(165 * s, 136 * s, 195 * s);
+    return new THREE.Vector3(-125 * s, 112 * s, 215 * s);
   }
 
   private computePinAnchors(sections: SectionConfig[]) {

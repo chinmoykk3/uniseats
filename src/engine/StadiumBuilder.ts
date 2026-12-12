@@ -221,6 +221,110 @@ function createOvalTierMesh(
 }
 
 /**
+ * Builds a pleated/tensioned PTFE fabric canopy with radial valley dips between roof ribs.
+ */
+function createPleatedRoofMesh(
+  innerR: number,
+  outerR: number,
+  highY: number,
+  lowY: number,
+  pleatCount: number,
+  ox: number,
+  oz: number,
+  material: THREE.Material,
+): THREE.Mesh {
+  const radialSegs = 6;
+  const angularSegs = pleatCount * 4;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let r = 0; r <= radialSegs; r++) {
+    const rt = r / radialSegs;
+    const rad = innerR + rt * (outerR - innerR);
+    const baseY = highY + rt * (lowY - highY);
+    const sagMask = Math.sin(rt * Math.PI);
+
+    for (let a = 0; a <= angularSegs; a++) {
+      const at = a / angularSegs;
+      const theta = at * Math.PI * 2;
+      // Radial cable ridge + fabric valley dip between ribs
+      const dip = (1 - Math.abs(Math.sin(theta * (pleatCount / 2)))) * 1.35 * sagMask;
+      const [x, py, z] = polarToOval(rad, theta, baseY - dip, ox, oz);
+      positions.push(x, py, z);
+      uvs.push(at, rt);
+    }
+  }
+
+  const rowStride = angularSegs + 1;
+  for (let r = 0; r < radialSegs; r++) {
+    for (let a = 0; a < angularSegs; a++) {
+      const i0 = r * rowStride + a;
+      const i1 = i0 + 1;
+      const i2 = i0 + rowStride;
+      const i3 = i2 + 1;
+      indices.push(i0, i1, i2);
+      indices.push(i1, i3, i2);
+    }
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(geom, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Adds the secondary illuminated Practice Cricket Ground (Motera B-Ground) visible in aerial photos.
+ */
+function addPracticeCricketGround(
+  root: THREE.Group,
+  outfieldTex: THREE.Texture,
+  s: number,
+) {
+  const group = new THREE.Group();
+  group.position.set(178 * s, 0.06, -155 * s);
+
+  const grass = new THREE.Mesh(
+    new THREE.CircleGeometry(54 * s, 48),
+    new THREE.MeshStandardMaterial({
+      map: outfieldTex,
+      emissiveMap: outfieldTex,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveIntensity: 0.2,
+      roughness: 0.85,
+    }),
+  );
+  grass.rotation.x = -Math.PI / 2;
+  group.add(grass);
+
+  // Two practice-ground floodlight masts
+  const mastMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.7 });
+  const headMat = new THREE.MeshBasicMaterial({ color: '#fffbeb' });
+  for (const [mx, mz] of [
+    [-46 * s, -34 * s],
+    [42 * s, -40 * s],
+  ]) {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 36, 6), mastMat);
+    mast.position.set(mx, 18, mz);
+    group.add(mast);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.8, 0.6), headMat);
+    head.position.set(mx, 36.5, mz);
+    head.lookAt(178 * s, 0, -155 * s);
+    group.add(head);
+  }
+
+  root.add(group);
+}
+
+/**
  * Stepped concrete terrace with baked per-vertex AO in riser creases.
  */
 function createSteppedOvalTierMesh(
@@ -289,6 +393,110 @@ function createSteppedOvalTierMesh(
   const mesh = new THREE.Mesh(geom, material);
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/**
+ * Builds a pleated/tensioned PTFE fabric canopy with radial valley dips between roof ribs.
+ */
+function createPleatedRoofMesh(
+  innerR: number,
+  outerR: number,
+  highY: number,
+  lowY: number,
+  pleatCount: number,
+  ox: number,
+  oz: number,
+  material: THREE.Material,
+): THREE.Mesh {
+  const radialSegs = 6;
+  const angularSegs = pleatCount * 4;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let r = 0; r <= radialSegs; r++) {
+    const rt = r / radialSegs;
+    const rad = innerR + rt * (outerR - innerR);
+    const baseY = highY + rt * (lowY - highY);
+    const sagMask = Math.sin(rt * Math.PI);
+
+    for (let a = 0; a <= angularSegs; a++) {
+      const at = a / angularSegs;
+      const theta = at * Math.PI * 2;
+      // Radial cable ridge + fabric valley dip between ribs
+      const dip = (1 - Math.abs(Math.sin(theta * (pleatCount / 2)))) * 1.35 * sagMask;
+      const [x, py, z] = polarToOval(rad, theta, baseY - dip, ox, oz);
+      positions.push(x, py, z);
+      uvs.push(at, rt);
+    }
+  }
+
+  const rowStride = angularSegs + 1;
+  for (let r = 0; r < radialSegs; r++) {
+    for (let a = 0; a < angularSegs; a++) {
+      const i0 = r * rowStride + a;
+      const i1 = i0 + 1;
+      const i2 = i0 + rowStride;
+      const i3 = i2 + 1;
+      indices.push(i0, i1, i2);
+      indices.push(i1, i3, i2);
+    }
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+
+  const mesh = new THREE.Mesh(geom, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * Adds the secondary illuminated Practice Cricket Ground (Motera B-Ground) visible in aerial photos.
+ */
+function addPracticeCricketGround(
+  root: THREE.Group,
+  outfieldTex: THREE.Texture,
+  s: number,
+) {
+  const group = new THREE.Group();
+  group.position.set(178 * s, 0.06, -155 * s);
+
+  const grass = new THREE.Mesh(
+    new THREE.CircleGeometry(54 * s, 48),
+    new THREE.MeshStandardMaterial({
+      map: outfieldTex,
+      emissiveMap: outfieldTex,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveIntensity: 0.2,
+      roughness: 0.85,
+    }),
+  );
+  grass.rotation.x = -Math.PI / 2;
+  group.add(grass);
+
+  // Two practice-ground floodlight masts
+  const mastMat = new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.7 });
+  const headMat = new THREE.MeshBasicMaterial({ color: '#fffbeb' });
+  for (const [mx, mz] of [
+    [-46 * s, -34 * s],
+    [42 * s, -40 * s],
+  ]) {
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.9, 36, 6), mastMat);
+    mast.position.set(mx, 18, mz);
+    group.add(mast);
+
+    const head = new THREE.Mesh(new THREE.BoxGeometry(5.5, 2.8, 0.6), headMat);
+    head.position.set(mx, 36.5, mz);
+    head.lookAt(178 * s, 0, -155 * s);
+    group.add(head);
+  }
+
+  root.add(group);
 }
 
 function createOvalBandMesh(
@@ -872,7 +1080,7 @@ function addCitySkyline(
     metalness: 0.35,
   });
 
-  const buildingCount = 240;
+  const buildingCount = 520;
   const geom = new THREE.BoxGeometry(1, 1, 1);
   const buildings = new THREE.InstancedMesh(geom, skylineMat, buildingCount);
 
@@ -886,15 +1094,19 @@ function addCitySkyline(
   let placed = 0;
   for (let i = 0; i < buildingCount * 2 && placed < buildingCount; i++) {
     const angle = rand() * Math.PI * 2;
-    const dist = 215 + Math.pow(rand(), 0.85) * 340;
+    const dist = 205 + Math.pow(rand(), 0.78) * 380;
     const bx = Math.sin(angle) * dist;
     const bz = Math.cos(angle) * dist;
 
     if (profile.environment === 'coastal' && bx < -175) continue;
+    // Leave space for practice cricket ground on Motera North-East
+    if (profile.id === 'narendra-modi-ahmedabad' && bx > 110 && bx < 245 && bz < -90 && bz > -225) {
+      continue;
+    }
 
     const w = 10 + rand() * 18;
     const d = 10 + rand() * 18;
-    const h = 14 + Math.pow(rand(), 1.6) * 86;
+    const h = 12 + Math.pow(rand(), 1.55) * 88;
 
     dummy.position.set(bx, h / 2 - 0.5, bz);
     dummy.rotation.set(0, rand() * Math.PI, 0);
@@ -1090,10 +1302,13 @@ export function buildIndianStadium(
     createCricketOutfieldTextures();
   const outfieldMat = new THREE.MeshStandardMaterial({
     map: outfieldTex,
+    emissiveMap: outfieldTex,
+    emissive: new THREE.Color('#ffffff'),
+    emissiveIntensity: 0.22,
     roughnessMap: grassRoughness,
     bumpMap: grassBump,
     bumpScale: 0.16,
-    roughness: 0.88,
+    roughness: 0.84,
     metalness: 0.04,
   });
   const outfieldGeom = new THREE.CircleGeometry(84 * s, 72);
@@ -1103,6 +1318,10 @@ export function buildIndianStadium(
   outfield.position.y = 0.02;
   outfield.receiveShadow = true;
   root.add(outfield);
+
+  if (profile.id === 'narendra-modi-ahmedabad') {
+    addPracticeCricketGround(root, outfieldTex, s);
+  }
 
   const hazeMat = new THREE.MeshBasicMaterial({
     color: '#fffbeb',
@@ -1356,7 +1575,7 @@ export function buildIndianStadium(
     );
   }
 
-  // Exterior Shell, Columns & Warm Glowing Facade Fins
+  // Exterior Shell, Open Elevated Concourse Podium & Columns
   const wallHeight = profile.hasUpperTier ? 50.0 * s : 28.0 * s;
   const outerShellMat = new THREE.MeshStandardMaterial({
     map: concreteGridTex,
@@ -1365,34 +1584,100 @@ export function buildIndianStadium(
     metalness: 0.28,
     side: THREE.DoubleSide,
   });
-  const shell = createOvalBandMesh(
-    outerBaseR,
-    0,
-    wallHeight,
-    64,
-    ox,
-    oz,
-    outerShellMat,
-    false,
-  );
-  shell.castShadow = true;
-  root.add(shell);
 
-  const finLightCount = 32;
-  const finLightGeom = new THREE.BoxGeometry(0.4, wallHeight * 0.65, 0.35);
-  const finLightMat = new THREE.MeshBasicMaterial({ color: '#fdba74' });
-  const finLights = new THREE.InstancedMesh(finLightGeom, finLightMat, finLightCount);
-  const dummyFin = new THREE.Object3D();
-  for (let i = 0; i < finLightCount; i++) {
-    const theta = (i / finLightCount) * Math.PI * 2;
-    const [fx, , fz] = polarToOval(outerBaseR + 0.5, theta, 0, ox, oz);
-    dummyFin.position.set(fx, wallHeight * 0.35, fz);
-    dummyFin.rotation.set(0, Math.atan2(-fx, -fz), 0);
-    dummyFin.updateMatrix();
-    finLights.setMatrixAt(i, dummyFin.matrix);
+  if (profile.columnStyle === 'y-columns') {
+    // Open architectural under-bowl matching real Motera aerial view:
+    // Recessed inner concourse drum + elevated pedestrian podium deck + sloped entry ramps!
+    const innerCore = createOvalBandMesh(
+      outerBaseR - 22 * s,
+      0,
+      wallHeight * 0.82,
+      64,
+      ox,
+      oz,
+      outerShellMat,
+      false,
+    );
+    root.add(innerCore);
+
+    // Warm lit concourse hospitality band tucked under the bowl
+    root.add(
+      createOvalBandMesh(
+        outerBaseR - 21.5 * s,
+        13 * s,
+        18 * s,
+        64,
+        ox,
+        oz,
+        new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.32 }),
+        false,
+      ),
+    );
+
+    // Elevated pedestrian concourse podium ring around the exterior Y-columns
+    const concourseDeckMat = new THREE.MeshStandardMaterial({
+      map: concreteGridTex,
+      color: '#475569',
+      roughness: 0.75,
+      emissive: '#fed7aa',
+      emissiveIntensity: 0.1,
+    });
+    root.add(
+      createOvalTierMesh(
+        outerBaseR - 18 * s,
+        outerBaseR + 10 * s,
+        11.5 * s,
+        11.5 * s,
+        2,
+        64,
+        0,
+        Math.PI * 2,
+        ox,
+        oz,
+        concourseDeckMat,
+      ),
+    );
+
+    // 4 Sloped exterior entry ramps leading up from plaza to elevated podium
+    const rampGeom = new THREE.BoxGeometry(10 * s, 1.2, 34 * s);
+    for (const rAngle of [0.15, Math.PI * 0.55, Math.PI * 1.15, Math.PI * 1.65]) {
+      const [rx, , rz] = polarToOval(outerBaseR + 14 * s, rAngle, 0, ox, oz);
+      const ramp = new THREE.Mesh(rampGeom, concourseDeckMat);
+      ramp.position.set(rx, 5.8 * s, rz);
+      ramp.rotation.y = Math.atan2(-rx, -rz) + Math.PI / 2;
+      ramp.rotation.z = 0.34;
+      root.add(ramp);
+    }
+  } else {
+    const shell = createOvalBandMesh(
+      outerBaseR,
+      0,
+      wallHeight,
+      64,
+      ox,
+      oz,
+      outerShellMat,
+      false,
+    );
+    shell.castShadow = true;
+    root.add(shell);
+
+    const finLightCount = 32;
+    const finLightGeom = new THREE.BoxGeometry(0.4, wallHeight * 0.65, 0.35);
+    const finLightMat = new THREE.MeshBasicMaterial({ color: '#fdba74' });
+    const finLights = new THREE.InstancedMesh(finLightGeom, finLightMat, finLightCount);
+    const dummyFin = new THREE.Object3D();
+    for (let i = 0; i < finLightCount; i++) {
+      const theta = (i / finLightCount) * Math.PI * 2;
+      const [fx, , fz] = polarToOval(outerBaseR + 0.5, theta, 0, ox, oz);
+      dummyFin.position.set(fx, wallHeight * 0.35, fz);
+      dummyFin.rotation.set(0, Math.atan2(-fx, -fz), 0);
+      dummyFin.updateMatrix();
+      finLights.setMatrixAt(i, dummyFin.matrix);
+    }
+    finLights.instanceMatrix.needsUpdate = true;
+    root.add(finLights);
   }
-  finLights.instanceMatrix.needsUpdate = true;
-  root.add(finLights);
 
   const pillarMat = new THREE.MeshStandardMaterial({
     color: profile.columnStyle === 'heritage-piers' ? '#a8a29e' : '#cbd5e1',
@@ -1536,21 +1821,30 @@ export function buildIndianStadium(
   const roofLowY = (profile.hasUpperTier ? 51.2 : 32.5) * s;
 
   if (profile.roofStyle === 'led-ring') {
-    const canopy = createOvalTierMesh(
+    const canopy = createPleatedRoofMesh(
       roofInnerR,
       roofOuterR,
       roofHighY,
       roofLowY,
-      4,
-      64,
-      0,
-      Math.PI * 2,
+      36,
       ox,
       oz,
       roofCanopyMaterial,
     );
-    canopy.castShadow = true;
     root.add(canopy);
+    // Exposed inner circular steel space-frame compression truss ring
+    root.add(
+      createOvalBandMesh(
+        roofInnerR - 0.5,
+        roofHighY - 0.6,
+        roofHighY + 1.4,
+        72,
+        ox,
+        oz,
+        ribMat,
+        false,
+      ),
+    );
     addRoofSpaceFrameAndPods(
       root,
       roofInnerR,
@@ -1854,12 +2148,20 @@ export function buildIndianStadium(
 
   for (const sec of sections) {
     const range = sectionSeatRanges.get(sec.id);
-    const tex = createSectionSeatMapTexture(sec, seats, range?.start ?? 0, {
-      available: profile.seatColorOverview,
-      vip: '#38bdf8',
-      occupied: '#1c2431',
-      letter: profile.seatColorLetter,
-    });
+    const isMoteraUpper =
+      profile.id === 'narendra-modi-ahmedabad' && sec.tier === 'Upper';
+    const tex = createSectionSeatMapTexture(
+      sec,
+      seats,
+      range?.start ?? 0,
+      {
+        available: profile.seatColorOverview,
+        vip: '#38bdf8',
+        occupied: '#1c2431',
+        letter: profile.seatColorLetter,
+      },
+      isMoteraUpper,
+    );
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
       roughness: 0.65,

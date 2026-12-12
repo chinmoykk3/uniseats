@@ -101,10 +101,10 @@ export const INDIAN_STADIUMS: StadiumProfile[] = [
     hasUpperTier: true,
     hasPavilionTier: true,
     columnStyle: 'y-columns',
-    seatColorOverview: '#1a5c5b',
-    seatColorActive: '#2dd4bf',
-    seatColorLetter: '#f1f5f9',
-    accentColor: '#f59e0b',
+    seatColorOverview: '#ea580c',
+    seatColorActive: '#fb923c',
+    seatColorLetter: '#fbbf24',
+    accentColor: '#f97316',
     stands: buildStands(
       [
         'Pavilion End · South West',
