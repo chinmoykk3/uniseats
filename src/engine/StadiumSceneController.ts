@@ -14,6 +14,11 @@ import {
   StadiumProfile,
 } from '../types/stadium';
 import {
+  createAtmosphericSkyDome,
+  createStadiumEnvTexture,
+  SkyDomeHandle,
+} from './SkyEnvironment';
+import {
   buildIndianStadium,
   BuiltStadium,
   COLOR_HOVERED,
@@ -22,8 +27,9 @@ import {
   COLOR_SELECTED,
   COLOR_VIP_AVAILABLE,
   disposeBuiltStadium,
+  MAX_ACTIVE_SEATS,
 } from './StadiumBuilder';
-import { createLedRibbonTexture } from './textures';
+import { createLedRibbonTexture, createScoreboardTexture } from './textures';
 
 export interface ProjectedPin {
   sectionId: string;
@@ -49,10 +55,15 @@ export class StadiumSceneController {
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
   private bloomPass: UnrealBloomPass;
+  private bloomEnabled = false;
   private controls: OrbitControls;
   private built: BuiltStadium;
+  private skyDome: SkyDomeHandle;
+  private envNightTex: THREE.Texture;
+  private envDayTex: THREE.Texture;
 
   private profile: StadiumProfile;
+  private sections: SectionConfig[];
   private seats: SeatRecord[];
   private sectionMap: Map<string, SectionConfig>;
   private sectionSeatRanges: Map<string, { start: number; count: number }>;
@@ -66,9 +77,12 @@ export class StadiumSceneController {
   private previewSeatIndex: number | null = null;
   private lightingMode: LightingMode = 'night';
 
+  // Active LOD seat mapping (instanceId -> global seat index)
+  private activeSeatGlobalIndices: number[] = [];
+
   private isTransitioning = false;
   private transStartTime = 0;
-  private transDuration = 1050;
+  private transDuration = 1000;
   private startCamPos = new THREE.Vector3();
   private endCamPos = new THREE.Vector3();
   private startTarget = new THREE.Vector3();
@@ -77,10 +91,14 @@ export class StadiumSceneController {
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2(-99, -99);
   private pointerDownPos = { x: 0, y: 0 };
+  private isPointerDown = false;
   private isPointerInside = false;
+  private lastRaycastTime = 0;
 
   private animFrameId = 0;
   private lastTime = performance.now();
+  private lastPinsUpdateTime = 0;
+  private lastCamSignature = '';
   private sectionPinAnchors: { section: SectionConfig; worldPos: THREE.Vector3 }[] = [];
 
   constructor(
@@ -94,19 +112,20 @@ export class StadiumSceneController {
   ) {
     this.container = container;
     this.profile = profile;
+    this.sections = sections;
     this.seats = seats;
     this.sectionSeatRanges = sectionSeatRanges;
     this.sectionMap = new Map(sections.map((s) => [s.id, s]));
     this.callbacks = callbacks;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#05070b');
-    this.scene.fog = new THREE.FogExp2('#05070b', 0.00145);
+    this.scene.background = new THREE.Color('#04070e');
+    this.scene.fog = new THREE.FogExp2('#070b14', 0.00105);
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
-    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.5, 1600);
+    this.camera = new THREE.PerspectiveCamera(44, width / height, 0.5, 2200);
     this.camera.position.copy(this.getOverviewPos());
 
     this.renderer = new THREE.WebGLRenderer({
@@ -114,26 +133,37 @@ export class StadiumSceneController {
       powerPreference: 'high-performance',
     });
     this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
     container.appendChild(this.renderer.domElement);
+
+    this.skyDome = createAtmosphericSkyDome();
+    this.scene.add(this.skyDome.mesh);
+    this.envNightTex = createStadiumEnvTexture(this.renderer, false);
+    this.envDayTex = createStadiumEnvTexture(this.renderer, true);
+    this.scene.environment = this.envNightTex;
+    this.scene.environmentIntensity = 0.78;
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.45, 0.55, 0.82);
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.35, 0.45, 0.85);
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.065;
+    this.controls.dampingFactor = 0.075;
     this.controls.target.copy(OVERVIEW_TARGET);
     this.applyOverviewConstraints();
 
-    this.built = buildIndianStadium(profile, sections, seats, match);
+    this.built = buildIndianStadium(profile, sections, seats, sectionSeatRanges, match);
     this.scene.add(this.built.root);
     this.computePinAnchors(sections);
+    this.renderer.shadowMap.needsUpdate = true;
 
     this.bindEvents();
     this.startLoop();
@@ -160,6 +190,88 @@ export class StadiumSceneController {
     });
   }
 
+  /**
+   * Populates the 3D sculpted seatMesh & spectatorMesh ONLY for the active section + adjacent wings
+   * while distant stands remain ultra-fast textured tiers.
+   */
+  private updateSectionLOD(section: SectionConfig | null) {
+    const { seatMesh, spectatorMesh, overviewSectionMeshes, crowdPalette } = this.built;
+
+    if (!section) {
+      seatMesh.visible = false;
+      seatMesh.count = 0;
+      spectatorMesh.visible = false;
+      spectatorMesh.count = 0;
+      this.activeSeatGlobalIndices = [];
+      for (const mesh of overviewSectionMeshes.values()) {
+        mesh.visible = true;
+      }
+      return;
+    }
+
+    // Gather active section + left/right neighbors on the same tier
+    const sameTier = this.sections.filter((s) => s.tier === section.tier);
+    const idxInTier = sameTier.findIndex((s) => s.id === section.id);
+    const lodSections: SectionConfig[] = [section];
+    if (sameTier.length > 2 && idxInTier >= 0) {
+      const prev = sameTier[(idxInTier - 1 + sameTier.length) % sameTier.length];
+      const next = sameTier[(idxInTier + 1) % sameTier.length];
+      if (prev.id !== section.id) lodSections.push(prev);
+      if (next.id !== section.id && next.id !== prev.id) lodSections.push(next);
+    }
+
+    const lodIds = new Set(lodSections.map((s) => s.id));
+    for (const [id, mesh] of overviewSectionMeshes.entries()) {
+      mesh.visible = !lodIds.has(id);
+    }
+
+    const dummy = new THREE.Object3D();
+    const activeIndices: number[] = [];
+    let specCount = 0;
+
+    for (const sec of lodSections) {
+      const range = this.sectionSeatRanges.get(sec.id);
+      if (!range) continue;
+      for (let i = 0; i < range.count; i++) {
+        if (activeIndices.length >= MAX_ACTIVE_SEATS) break;
+        const gIdx = range.start + i;
+        const seat = this.seats[gIdx];
+        const instIdx = activeIndices.length;
+        activeIndices.push(gIdx);
+
+        dummy.position.set(seat.position[0], seat.position[1] - 1.25, seat.position[2]);
+        dummy.rotation.set(0, seat.rotationY, 0);
+        dummy.updateMatrix();
+        seatMesh.setMatrixAt(instIdx, dummy.matrix);
+
+        if (seat.status === 'occupied' && !seat.isLetterAccent && specCount < MAX_ACTIVE_SEATS) {
+          dummy.position.set(seat.position[0], seat.position[1] - 1.18, seat.position[2]);
+          dummy.rotation.set(0, seat.rotationY + ((specCount % 5) - 2) * 0.08, 0);
+          dummy.updateMatrix();
+          spectatorMesh.setMatrixAt(specCount, dummy.matrix);
+          spectatorMesh.setColorAt(
+            specCount,
+            crowdPalette[(specCount * 7 + seat.row) % crowdPalette.length],
+          );
+          specCount++;
+        }
+      }
+    }
+
+    this.activeSeatGlobalIndices = activeIndices;
+    seatMesh.count = activeIndices.length;
+    seatMesh.visible = true;
+    seatMesh.instanceMatrix.needsUpdate = true;
+    seatMesh.computeBoundingSphere();
+
+    spectatorMesh.count = specCount;
+    spectatorMesh.visible = specCount > 0;
+    spectatorMesh.instanceMatrix.needsUpdate = true;
+    if (spectatorMesh.instanceColor) spectatorMesh.instanceColor.needsUpdate = true;
+
+    this.refreshSeatColors();
+  }
+
   public loadStadium(
     profile: StadiumProfile,
     sections: SectionConfig[],
@@ -171,6 +283,7 @@ export class StadiumSceneController {
     disposeBuiltStadium(this.built);
 
     this.profile = profile;
+    this.sections = sections;
     this.seats = seats;
     this.sectionSeatRanges = sectionSeatRanges;
     this.sectionMap = new Map(sections.map((s) => [s.id, s]));
@@ -180,12 +293,15 @@ export class StadiumSceneController {
     this.hoveredSeatIndex = null;
     this.previewSeatIndex = null;
     this.selectedSeatIndices.clear();
+    this.activeSeatGlobalIndices = [];
+    this.lastCamSignature = '';
 
-    this.built = buildIndianStadium(profile, sections, seats, match);
+    this.built = buildIndianStadium(profile, sections, seats, sectionSeatRanges, match);
     this.scene.add(this.built.root);
     this.computePinAnchors(sections);
 
     this.setLightingMode(this.lightingMode);
+    this.renderer.shadowMap.needsUpdate = true;
     this.applyOverviewConstraints();
     this.startCameraTransition(this.getOverviewPos(), OVERVIEW_TARGET, 850);
   }
@@ -235,7 +351,11 @@ export class StadiumSceneController {
     dom.removeEventListener('pointerup', this.handlePointerUp);
     dom.removeEventListener('pointerleave', this.handlePointerLeave);
     disposeBuiltStadium(this.built);
+    this.skyDome.dispose();
+    this.envNightTex.dispose();
+    this.envDayTex.dispose();
     this.controls.dispose();
+    this.composer.dispose();
     this.renderer.dispose();
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);
@@ -250,6 +370,7 @@ export class StadiumSceneController {
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
     this.bloomPass.setSize(w, h);
+    this.lastCamSignature = '';
   };
 
   private handlePointerMove = (e: PointerEvent) => {
@@ -257,14 +378,21 @@ export class StadiumSceneController {
     this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     this.isPointerInside = true;
-    this.performHoverRaycast();
+
+    const now = performance.now();
+    if (!this.isPointerDown && now - this.lastRaycastTime >= 50) {
+      this.lastRaycastTime = now;
+      this.performHoverRaycast();
+    }
   };
 
   private handlePointerDown = (e: PointerEvent) => {
+    this.isPointerDown = true;
     this.pointerDownPos = { x: e.clientX, y: e.clientY };
   };
 
   private handlePointerUp = (e: PointerEvent) => {
+    this.isPointerDown = false;
     const dx = e.clientX - this.pointerDownPos.x;
     const dy = e.clientY - this.pointerDownPos.y;
     if (Math.hypot(dx, dy) > 6) return;
@@ -287,10 +415,11 @@ export class StadiumSceneController {
     if (this.stage === 'section' || this.stage === 'seat') {
       const hits = this.raycaster.intersectObject(this.built.seatMesh, false);
       if (hits.length > 0 && hits[0].instanceId !== undefined) {
-        const idx = hits[0].instanceId;
-        const seat = this.seats[idx];
+        const globalIdx = this.activeSeatGlobalIndices[hits[0].instanceId];
+        if (globalIdx === undefined) return;
+        const seat = this.seats[globalIdx];
         if (!seat) return;
-        if (seat.status === 'available' || this.selectedSeatIndices.has(idx)) {
+        if (seat.status === 'available' || this.selectedSeatIndices.has(globalIdx)) {
           this.callbacks.onSeatClick(seat);
         }
       }
@@ -299,10 +428,11 @@ export class StadiumSceneController {
 
   private handlePointerLeave = () => {
     this.isPointerInside = false;
+    this.isPointerDown = false;
     if (this.hoveredSectionId !== null) {
       this.hoveredSectionId = null;
       this.callbacks.onSectionHover(null);
-      this.refreshSeatColors();
+      this.refreshOverviewHoverHighlight();
     }
     if (this.hoveredSeatIndex !== null) {
       this.hoveredSeatIndex = null;
@@ -325,26 +455,27 @@ export class StadiumSceneController {
         this.callbacks.onSectionHover(
           nextSecId ? (this.sectionMap.get(nextSecId) ?? null) : null,
         );
-        this.refreshSeatColors();
+        this.refreshOverviewHoverHighlight();
       }
       return;
     }
 
     const hits = this.raycaster.intersectObject(this.built.seatMesh, false);
-    let nextSeatIdx: number | null = null;
+    let nextSeatGlobalIdx: number | null = null;
     if (hits.length > 0 && hits[0].instanceId !== undefined) {
-      const candidate = this.seats[hits[0].instanceId];
+      const gIdx = this.activeSeatGlobalIndices[hits[0].instanceId];
+      const candidate = gIdx !== undefined ? this.seats[gIdx] : undefined;
       if (
         candidate &&
         (!this.activeSection || candidate.sectionId === this.activeSection.id)
       ) {
-        nextSeatIdx = hits[0].instanceId;
+        nextSeatGlobalIdx = gIdx;
       }
     }
 
-    if (nextSeatIdx !== this.hoveredSeatIndex) {
-      this.hoveredSeatIndex = nextSeatIdx;
-      const seat = nextSeatIdx !== null ? this.seats[nextSeatIdx] : null;
+    if (nextSeatGlobalIdx !== this.hoveredSeatIndex) {
+      this.hoveredSeatIndex = nextSeatGlobalIdx;
+      const seat = nextSeatGlobalIdx !== null ? this.seats[nextSeatGlobalIdx] : null;
       this.renderer.domElement.style.cursor =
         seat && (seat.status === 'available' || this.selectedSeatIndices.has(seat.globalIndex))
           ? 'pointer'
@@ -354,14 +485,23 @@ export class StadiumSceneController {
     }
   }
 
+  private refreshOverviewHoverHighlight() {
+    for (const [secId, mesh] of this.built.overviewSectionMeshes.entries()) {
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      mat.emissiveIntensity = secId === this.hoveredSectionId ? 0.55 : 0.0;
+    }
+  }
+
   public flyToOverview() {
     this.stage = 'overview';
     this.activeSection = null;
     this.previewSeatIndex = null;
     this.hoveredSeatIndex = null;
+    this.lastCamSignature = '';
+    this.updateSectionLOD(null);
+    this.refreshOverviewHoverHighlight();
     this.applyOverviewConstraints();
-    this.startCameraTransition(this.getOverviewPos(), OVERVIEW_TARGET, 1100);
-    this.refreshSeatColors();
+    this.startCameraTransition(this.getOverviewPos(), OVERVIEW_TARGET, 950);
   }
 
   public flyToSection(section: SectionConfig) {
@@ -369,6 +509,8 @@ export class StadiumSceneController {
     this.activeSection = section;
     this.previewSeatIndex = null;
     this.hoveredSectionId = null;
+    this.callbacks.onPinsUpdate([]);
+    this.updateSectionLOD(section);
     this.applySectionConstraints();
 
     const s = this.profile.bowlScale;
@@ -399,16 +541,21 @@ export class StadiumSceneController {
     this.startCameraTransition(
       new THREE.Vector3(cx, cy, cz),
       new THREE.Vector3(tx, ty, tz),
-      1000,
+      900,
     );
-    this.refreshSeatColors();
   }
 
   public flyToSeat(seat: SeatRecord) {
     this.stage = 'seat';
     this.previewSeatIndex = seat.globalIndex;
     const sec = this.sectionMap.get(seat.sectionId) ?? null;
-    if (sec) this.activeSection = sec;
+    if (sec && sec.id !== this.activeSection?.id) {
+      this.activeSection = sec;
+      this.updateSectionLOD(sec);
+    } else {
+      this.refreshSeatColors();
+    }
+    this.callbacks.onPinsUpdate([]);
 
     this.applySeatConstraints();
 
@@ -417,8 +564,7 @@ export class StadiumSceneController {
     const lookDir = pitchTarget.clone().sub(eyePos).normalize();
     const orbitTarget = eyePos.clone().add(lookDir.multiplyScalar(1.6));
 
-    this.startCameraTransition(eyePos, orbitTarget, 1050);
-    this.refreshSeatColors();
+    this.startCameraTransition(eyePos, orbitTarget, 900);
   }
 
   private startCameraTransition(
@@ -440,33 +586,50 @@ export class StadiumSceneController {
     this.refreshSeatColors();
   }
 
+  public setBloomEnabled(enabled: boolean) {
+    this.bloomEnabled = enabled;
+  }
+
   public setLightingMode(mode: LightingMode) {
     this.lightingMode = mode;
-    if (mode === 'day') {
-      this.scene.background = new THREE.Color('#7cc4f5');
-      this.scene.fog = new THREE.FogExp2('#9ad5fa', 0.00085);
-      this.built.ambientLight.intensity = 1.25;
-      this.built.hemiLight.intensity = 1.35;
-      this.built.sunLight.intensity = 2.6;
-      this.built.pitchSpotLights.forEach((s) => (s.intensity = 250));
-      this.built.roofLightMaterial.emissiveIntensity = 0.25;
-      this.built.roofCanopyMaterial.emissiveIntensity = 0.08;
-      this.built.cityGroundMaterial.color.set('#1e293b');
-      this.bloomPass.strength = 0.14;
-      this.renderer.toneMappingExposure = 1.0;
-    } else {
-      this.scene.background = new THREE.Color('#05070b');
-      this.scene.fog = new THREE.FogExp2('#05070b', 0.00145);
-      this.built.ambientLight.intensity = 0.55;
-      this.built.hemiLight.intensity = 0.65;
-      this.built.sunLight.intensity = 0.25;
-      this.built.pitchSpotLights.forEach((s) => (s.intensity = 2800));
-      this.built.roofLightMaterial.emissiveIntensity = 2.2;
-      this.built.roofCanopyMaterial.emissiveIntensity = 0.32;
-      this.built.cityGroundMaterial.color.set('#ffffff');
-      this.bloomPass.strength = 0.45;
-      this.renderer.toneMappingExposure = 1.08;
+    const isDay = mode === 'day';
+    this.skyDome.setMode(isDay);
+    this.scene.environment = isDay ? this.envDayTex : this.envNightTex;
+    this.scene.environmentIntensity = isDay ? 0.95 : 0.78;
+
+    this.built.volumetricBeams.forEach((b) => {
+      b.visible = !isDay;
+    });
+    this.built.crowdFlashes.visible = !isDay;
+
+    if (this.built.skylineMaterial) {
+      this.built.skylineMaterial.emissiveIntensity = isDay ? 0.04 : 0.72;
     }
+
+    if (isDay) {
+      this.scene.background = new THREE.Color('#7cc4f5');
+      this.scene.fog = new THREE.FogExp2('#b8def9', 0.00058);
+      this.built.hemiLight.intensity = 1.45;
+      this.built.sunLight.intensity = 2.85;
+      this.built.turfBounceLight.intensity = 90;
+      this.built.roofLightMaterial.emissiveIntensity = 0.22;
+      this.built.roofCanopyMaterial.emissiveIntensity = 0.08;
+      this.built.cityGroundMaterial.color.set('#334155');
+      this.bloomPass.strength = 0.12;
+      this.renderer.toneMappingExposure = 0.98;
+    } else {
+      this.scene.background = new THREE.Color('#04070e');
+      this.scene.fog = new THREE.FogExp2('#070b14', 0.00105);
+      this.built.hemiLight.intensity = 0.85;
+      this.built.sunLight.intensity = 1.45;
+      this.built.turfBounceLight.intensity = 240;
+      this.built.roofLightMaterial.emissiveIntensity = 2.3;
+      this.built.roofCanopyMaterial.emissiveIntensity = 0.34;
+      this.built.cityGroundMaterial.color.set('#ffffff');
+      this.bloomPass.strength = 0.35;
+      this.renderer.toneMappingExposure = 1.06;
+    }
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   public updateMatch(match: MatchInfo) {
@@ -484,50 +647,51 @@ export class StadiumSceneController {
       mainTex.image = freshMain.image;
       mainTex.needsUpdate = true;
     }
+    const freshScore = createScoreboardTexture(match);
+    this.built.scoreboardTexture.image = freshScore.image;
+    this.built.scoreboardTexture.needsUpdate = true;
   }
 
   public refreshSeatColors() {
+    if (this.activeSeatGlobalIndices.length === 0) return;
     const { seatMesh, colors } = this.built;
     const activeSecId = this.activeSection?.id ?? null;
 
-    for (let i = 0; i < this.seats.length; i++) {
-      const seat = this.seats[i];
+    for (let instIdx = 0; instIdx < this.activeSeatGlobalIndices.length; instIdx++) {
+      const gIdx = this.activeSeatGlobalIndices[instIdx];
+      const seat = this.seats[gIdx];
 
-      if (this.selectedSeatIndices.has(i) || i === this.previewSeatIndex) {
-        seatMesh.setColorAt(i, COLOR_SELECTED);
+      if (this.selectedSeatIndices.has(gIdx) || gIdx === this.previewSeatIndex) {
+        seatMesh.setColorAt(instIdx, COLOR_SELECTED);
         continue;
       }
 
-      if (i === this.hoveredSeatIndex) {
-        seatMesh.setColorAt(i, COLOR_HOVERED);
+      if (gIdx === this.hoveredSeatIndex) {
+        seatMesh.setColorAt(instIdx, COLOR_HOVERED);
         continue;
       }
 
       const inActiveSection = activeSecId !== null && seat.sectionId === activeSecId;
-      const inHoveredSection =
-        this.stage === 'overview' &&
-        this.hoveredSectionId !== null &&
-        seat.sectionId === this.hoveredSectionId;
 
       if (seat.isLetterAccent && !inActiveSection) {
-        seatMesh.setColorAt(i, colors.letterAccent);
+        seatMesh.setColorAt(instIdx, colors.letterAccent);
         continue;
       }
 
       if (seat.status === 'occupied') {
         seatMesh.setColorAt(
-          i,
-          activeSecId !== null && !inActiveSection ? COLOR_OCCUPIED_DIM : COLOR_OCCUPIED,
+          instIdx,
+          inActiveSection ? COLOR_OCCUPIED : COLOR_OCCUPIED_DIM,
         );
         continue;
       }
 
-      if (inActiveSection || inHoveredSection) {
-        seatMesh.setColorAt(i, colors.availableActive);
+      if (inActiveSection) {
+        seatMesh.setColorAt(instIdx, colors.availableActive);
       } else if (seat.sectionCode.startsWith('VIP')) {
-        seatMesh.setColorAt(i, COLOR_VIP_AVAILABLE);
+        seatMesh.setColorAt(instIdx, COLOR_VIP_AVAILABLE);
       } else {
-        seatMesh.setColorAt(i, colors.availableOverview);
+        seatMesh.setColorAt(instIdx, colors.availableOverview);
       }
     }
 
@@ -536,11 +700,15 @@ export class StadiumSceneController {
     }
   }
 
-  private updateProjectedPins() {
-    if (this.stage !== 'overview') {
-      this.callbacks.onPinsUpdate([]);
-      return;
-    }
+  private updateProjectedPinsIfNeeded(now: number) {
+    if (this.stage !== 'overview') return;
+
+    const sig = `${this.camera.position.x.toFixed(1)},${this.camera.position.y.toFixed(1)},${this.camera.position.z.toFixed(1)}|${this.controls.target.x.toFixed(1)},${this.controls.target.y.toFixed(1)},${this.controls.target.z.toFixed(1)}`;
+    if (sig === this.lastCamSignature) return;
+    if (now - this.lastPinsUpdateTime < 36) return;
+
+    this.lastCamSignature = sig;
+    this.lastPinsUpdateTime = now;
 
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
@@ -570,6 +738,12 @@ export class StadiumSceneController {
     for (const tex of this.built.ledTextures) {
       tex.offset.x = (tex.offset.x + dt * 0.045) % 1;
     }
+    this.skyDome.updateTime(now * 0.001);
+
+    if (this.built.crowdFlashes.visible) {
+      const mat = this.built.crowdFlashes.material as THREE.PointsMaterial;
+      mat.opacity = 0.45 + Math.sin(now * 0.008) * 0.25 + Math.cos(now * 0.017) * 0.15;
+    }
 
     if (this.isTransitioning) {
       const elapsed = now - this.transStartTime;
@@ -585,8 +759,14 @@ export class StadiumSceneController {
     }
 
     this.controls.update();
-    this.composer.render();
-    this.updateProjectedPins();
+
+    if (this.bloomEnabled) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+
+    this.updateProjectedPinsIfNeeded(now);
   };
 
   public getSectionRange(sectionId: string) {

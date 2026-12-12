@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronDown, Globe2, Moon, Sun, Ticket } from 'lucide-react';
+import { ChevronDown, Globe2, Moon, Sparkles, Sun, Ticket } from 'lucide-react';
 import { LightingMode, MatchInfo, StadiumProfile } from '../types/stadium';
 
 interface TopBarProps {
@@ -11,6 +11,8 @@ interface TopBarProps {
   onSelectMatch: (match: MatchInfo) => void;
   lightingMode: LightingMode;
   onToggleLighting: () => void;
+  bloomEnabled: boolean;
+  onToggleBloom: () => void;
   cartCount: number;
   onOpenCart: () => void;
   onResetOverview: () => void;
@@ -25,6 +27,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectMatch,
   lightingMode,
   onToggleLighting,
+  bloomEnabled,
+  onToggleBloom,
   cartCount,
   onOpenCart,
   onResetOverview,
@@ -125,6 +129,22 @@ export const TopBar: React.FC<TopBarProps> = ({
             {activeMatch.dateLabel}
           </span>
         </div>
+
+        {/* Optional Bloom FX Toggle (off by default for 60 FPS) */}
+        <button
+          onClick={onToggleBloom}
+          title={bloomEnabled ? 'Disable Bloom Post-Processing (Faster FPS)' : 'Enable Bloom Glow FX'}
+          className={`flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold backdrop-blur-md transition ${
+            bloomEnabled
+              ? 'border-amber-400/50 bg-amber-400/20 text-amber-300'
+              : isDay
+                ? 'border-slate-900/15 bg-slate-900/75 text-slate-300 hover:bg-slate-900/90'
+                : 'border-white/15 bg-black/55 text-slate-300 hover:border-white/30 hover:text-white'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">FX</span>
+        </button>
 
         {/* Day / Night Lighting Toggle */}
         <button

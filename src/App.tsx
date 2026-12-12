@@ -36,6 +36,7 @@ export const App: React.FC = () => {
 
   const [activeMatch, setActiveMatch] = useState<MatchInfo>(INDIAN_STADIUMS[0].matches[0]);
   const [lightingMode, setLightingMode] = useState<LightingMode>('night');
+  const [bloomEnabled, setBloomEnabled] = useState(false);
   const [stage, setStage] = useState<CameraStage>('overview');
   const [activeSection, setActiveSection] = useState<SectionConfig | null>(null);
   const [hoveredSection, setHoveredSection] = useState<SectionConfig | null>(null);
@@ -128,6 +129,14 @@ export const App: React.FC = () => {
     setLightingMode((prev) => {
       const next = prev === 'night' ? 'day' : 'night';
       controllerRef.current?.setLightingMode(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleBloom = useCallback(() => {
+    setBloomEnabled((prev) => {
+      const next = !prev;
+      controllerRef.current?.setBloomEnabled(next);
       return next;
     });
   }, []);
@@ -251,6 +260,8 @@ export const App: React.FC = () => {
         onSelectMatch={handleSelectMatch}
         lightingMode={lightingMode}
         onToggleLighting={handleToggleLighting}
+        bloomEnabled={bloomEnabled}
+        onToggleBloom={handleToggleBloom}
         cartCount={selectedSeatIds.size}
         onOpenCart={() => setIsCartOpen(true)}
         onResetOverview={handleBackToOverview}

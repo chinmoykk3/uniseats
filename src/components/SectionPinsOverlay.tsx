@@ -45,8 +45,8 @@ export const SectionPinsOverlay: React.FC<SectionPinsOverlayProps> = ({
               isHovered
                 ? 'z-20 scale-110 border-amber-400 bg-slate-950/95 text-amber-300 shadow-lg shadow-amber-500/20'
                 : isVip
-                  ? 'border-sky-400/45 bg-slate-950/75 text-sky-300 backdrop-blur-sm hover:border-sky-300'
-                  : 'border-white/20 bg-slate-950/70 text-white/90 backdrop-blur-sm hover:border-teal-400/70'
+                  ? 'border-sky-400/50 bg-slate-950/85 text-sky-300 hover:border-sky-300'
+                  : 'border-white/25 bg-slate-950/85 text-white/95 hover:border-teal-400/70'
             }`}
           >
             <span className="font-mono-tech text-[10px] font-bold tracking-tight">
